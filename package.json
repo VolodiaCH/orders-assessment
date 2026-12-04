@@ -1,0 +1,16 @@
+{
+  "name": "orders-assesment",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "dev:api": "pnpm --filter @orders/api dev",
+    "dev:web": "pnpm --filter @orders/web dev",
+    "build": "pnpm --filter @orders/shared build && pnpm --filter @orders/api build && pnpm --filter @orders/web build",
+    "test": "pnpm --filter @orders/api test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
