@@ -1,8 +1,43 @@
+import { useMemo } from "react";
+import { getProductPriceMinor, type OrderCurrency } from "@orders/shared";
+import { useCart } from "../../hooks/use-cart";
+import { useCustomer } from "../../hooks/use-customer";
+import { MOCK_PRODUCTS } from "../../mock/catalog";
+import { ProductsView, type PricedProduct } from "./ProductsView";
+
+const FALLBACK_CURRENCY: OrderCurrency = "GBP";
+
 export default function ProductsPage() {
+  const { currentCustomer, isSignedIn } = useCustomer();
+  const { getItemQuantity, addItem, updateQuantity } = useCart();
+
+  const activeCurrency: OrderCurrency =
+    currentCustomer?.orderCurrency ?? FALLBACK_CURRENCY;
+
+  const pricedProducts: PricedProduct[] = useMemo(
+    () =>
+      MOCK_PRODUCTS.map((product) => ({
+        product,
+        unitPriceMinor: getProductPriceMinor(product, activeCurrency),
+      })),
+    [activeCurrency],
+  );
+
+  const handleAddProduct = (productId: string) => {
+    addItem(productId, 1);
+  };
+
   return (
-    <section className="space-y-2">
-      <h1 className="text-2xl font-semibold text-slate-900">Products</h1>
-      <p className="text-sm text-slate-600">Products catalog coming soon.</p>
-    </section>
+    <ProductsView
+      products={pricedProducts}
+      currency={activeCurrency}
+      isSignedIn={isSignedIn}
+      customerName={currentCustomer?.name}
+      deliveryCountry={currentCustomer?.deliveryCountry}
+      fallbackCurrency={FALLBACK_CURRENCY}
+      getItemQuantity={getItemQuantity}
+      onAddProduct={handleAddProduct}
+      onUpdateQuantity={updateQuantity}
+    />
   );
 }
