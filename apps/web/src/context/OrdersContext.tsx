@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  calculateOrderPricing,
-  getProductStockStatus,
-  type Order,
-  type OrderItemSnapshot,
-  type PaymentSimulationOutcome,
-} from "@orders/shared";
+import type { Order, PaymentSimulationOutcome } from "@orders/shared";
 import { MOCK_PRODUCTS } from "../mock/catalog";
-import { buildPricedCartLines } from "../utils/cart-lines";
+import {
+  applyPaymentTransition,
+  applyRefundTransition,
+  buildNewOrderSnapshot,
+  expireOrderIfNeeded,
+} from "../utils/order-transitions";
 import {
   ORDERS_STORAGE_KEY,
   isOrders,
@@ -19,54 +18,6 @@ import {
   type CreateOrderInput,
   type OrderActionResult,
 } from "./orders-context";
-
-const ORDER_EXPIRATION_MS = 10 * 60 * 1000;
-
-function expireOrderIfNeeded(order: Order, nowMs: number): Order {
-  if (
-    order.orderStatus === "pending_payment" &&
-    new Date(order.expiresAt).getTime() <= nowMs
-  ) {
-    return { ...order, orderStatus: "expired" };
-  }
-  return order;
-}
-
-function applyPaymentTransition(
-  order: Order,
-  outcome: PaymentSimulationOutcome,
-  nowMs: number,
-): Order {
-  const current = expireOrderIfNeeded(order, nowMs);
-  if (current.orderStatus !== "pending_payment") {
-    return current;
-  }
-
-  return outcome === "success"
-    ? {
-        ...current,
-        orderStatus: "paid",
-        paymentStatus: "paid",
-        emailStatus: "sent",
-      }
-    : {
-        ...current,
-        orderStatus: "pending_payment",
-        paymentStatus: "failed",
-      };
-}
-
-function applyRefundTransition(order: Order): Order {
-  if (order.orderStatus !== "paid" || order.paymentStatus !== "paid") {
-    return order;
-  }
-
-  return {
-    ...order,
-    orderStatus: "refunded",
-    paymentStatus: "refunded",
-  };
-}
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>(() => {
@@ -116,72 +67,12 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
       items,
       coupon = null,
     }: CreateOrderInput): Order => {
-      if (items.length === 0) {
-        throw new Error("Cannot create an order with no items.");
-      }
-
-      if (coupon?.expired) {
-        throw new Error("Cannot apply an expired discount coupon.");
-      }
-
-      const currency = customer.orderCurrency;
-      const deliveryCountry = customer.deliveryCountry;
-
-      const pricedLines = buildPricedCartLines(items, MOCK_PRODUCTS, currency);
-      if (pricedLines.length !== items.length) {
-        throw new Error("One or more cart items reference an unknown product.");
-      }
-
-      const orderItems: OrderItemSnapshot[] = pricedLines.map((line) => {
-        if (line.unitPriceMinor === null || line.lineSubtotalMinor === null) {
-          throw new Error(
-            `Product "${line.product.name}" does not have a price in ${currency}.`,
-          );
-        }
-
-        const stockStatus = getProductStockStatus(line.product, line.quantity);
-        if (stockStatus.isBlockingStock) {
-          throw new Error(
-            `Product "${line.product.name}" does not have sufficient stock.`,
-          );
-        }
-
-        return {
-          productId: line.product.id,
-          productName: line.product.name,
-          category: line.product.category,
-          quantity: line.quantity,
-          unitPriceMinor: line.unitPriceMinor,
-          lineSubtotalMinor: line.lineSubtotalMinor,
-          outOfStockWarning: stockStatus.isBackorder,
-        };
-      });
-
-      const pricing = calculateOrderPricing(
-        pricedLines,
-        currency,
-        deliveryCountry,
+      const newOrder = buildNewOrderSnapshot({
+        customer,
+        items,
+        catalog: MOCK_PRODUCTS,
         coupon,
-      );
-
-      const now = new Date();
-      const expiresAt = new Date(now.getTime() + ORDER_EXPIRATION_MS);
-
-      const newOrder: Order = {
-        id: `ord-${crypto.randomUUID()}`,
-        customerId: customer.id,
-        customerEmail: customer.email,
-        customerName: customer.name,
-        appliedCouponCode:
-          pricing.discountMinor > 0 && coupon ? coupon.code : null,
-        items: orderItems,
-        pricing,
-        orderStatus: "pending_payment",
-        paymentStatus: "unpaid",
-        emailStatus: "pending",
-        createdAt: now.toISOString(),
-        expiresAt: expiresAt.toISOString(),
-      };
+      });
 
       setOrders((prev) => [newOrder, ...prev]);
       return newOrder;

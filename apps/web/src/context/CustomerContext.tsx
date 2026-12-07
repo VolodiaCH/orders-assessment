@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Customer, DiscountCoupon } from "@orders/shared";
 import { MOCK_CUSTOMERS } from "../mock/customers";
+import { validateAndNormalizeCoupon } from "../utils/coupons";
 import {
   CUSTOMER_STORAGE_KEY,
   isCustomer,
@@ -54,41 +55,13 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
           };
         }
 
-        const normalizedCode = coupon.code.trim().toUpperCase();
-        if (!normalizedCode) {
-          return {
-            ok: false as const,
-            error: "Coupon code is required.",
-          };
-        }
-
-        const hasDuplicate = currentCustomer.discountCoupons.some(
-          (existing) => existing.code.toUpperCase() === normalizedCode,
+        const validation = validateAndNormalizeCoupon(
+          currentCustomer.discountCoupons,
+          coupon,
         );
-        if (hasDuplicate) {
-          return {
-            ok: false as const,
-            error: `Coupon "${normalizedCode}" already exists.`,
-          };
+        if (!validation.ok) {
+          return validation;
         }
-
-        if (
-          !Number.isInteger(coupon.discountPercentage) ||
-          coupon.discountPercentage < 1 ||
-          coupon.discountPercentage > 100
-        ) {
-          return {
-            ok: false as const,
-            error: "Discount percentage must be a whole number between 1 and 100.",
-          };
-        }
-
-        const newCoupon: DiscountCoupon = {
-          code: normalizedCode,
-          discountPercentage: coupon.discountPercentage,
-          category: coupon.category,
-          expired: coupon.expired,
-        };
 
         setCurrentCustomer((prev) => {
           if (!prev) {
@@ -96,7 +69,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
           }
           return {
             ...prev,
-            discountCoupons: [...prev.discountCoupons, newCoupon],
+            discountCoupons: [...prev.discountCoupons, validation.coupon],
           };
         });
 

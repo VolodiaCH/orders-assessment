@@ -62,27 +62,39 @@ const EMAIL_STATUS_META: Record<EmailNotificationStatus, StatusBadgeMeta> = {
   },
 };
 
+function StatusBadge({
+  meta,
+  prefix,
+  size = "sm",
+}: {
+  meta: StatusBadgeMeta;
+  prefix?: string;
+  size?: "sm" | "md";
+}) {
+  const paddingClass = size === "md" ? "px-2.5 py-1 gap-1" : "px-2 py-0.5";
+
+  return (
+    <span
+      className={`inline-flex items-center rounded text-xs font-semibold ${paddingClass} ${meta.className}`}
+    >
+      {prefix ? <span className="font-normal opacity-75">{prefix}:</span> : null}
+      <span>{meta.label}</span>
+    </span>
+  );
+}
+
+export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+  return <StatusBadge meta={ORDER_STATUS_META[status]} />;
+}
+
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  return <StatusBadge meta={PAYMENT_STATUS_META[status]} />;
+}
+
 interface OrderStatusBadgesProps {
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
   emailStatus?: EmailNotificationStatus;
-}
-
-function StatusPill({
-  prefix,
-  meta,
-}: {
-  prefix: string;
-  meta: StatusBadgeMeta;
-}) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-semibold ${meta.className}`}
-    >
-      <span className="font-normal opacity-75">{prefix}:</span>
-      <span>{meta.label}</span>
-    </span>
-  );
 }
 
 export function OrderStatusBadges({
@@ -92,9 +104,13 @@ export function OrderStatusBadges({
 }: OrderStatusBadgesProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <StatusPill prefix="Order" meta={ORDER_STATUS_META[orderStatus]} />
-      <StatusPill prefix="Payment" meta={PAYMENT_STATUS_META[paymentStatus]} />
-      <StatusPill prefix="Email" meta={EMAIL_STATUS_META[emailStatus]} />
+      <StatusBadge prefix="Order" meta={ORDER_STATUS_META[orderStatus]} size="md" />
+      <StatusBadge
+        prefix="Payment"
+        meta={PAYMENT_STATUS_META[paymentStatus]}
+        size="md"
+      />
+      <StatusBadge prefix="Email" meta={EMAIL_STATUS_META[emailStatus]} size="md" />
     </div>
   );
 }

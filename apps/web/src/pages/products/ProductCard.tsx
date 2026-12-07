@@ -3,8 +3,10 @@ import {
   getProductStockStatus,
   type OrderCurrency,
   type Product,
-  type ProductCategory,
 } from "@orders/shared";
+import { BackorderNotice } from "../../components/BackorderNotice";
+import { QuantityStepper } from "../../components/QuantityStepper";
+import { formatProductCategory } from "../../utils/format";
 
 interface ProductCardProps {
   product: Product;
@@ -15,11 +17,6 @@ interface ProductCardProps {
   onAdd: (productId: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
 }
-
-const CATEGORY_LABELS: Record<Exclude<ProductCategory, null>, string> = {
-  furniture: "Furniture",
-  electronics: "Electronics",
-};
 
 export function ProductCard({
   product,
@@ -37,9 +34,7 @@ export function ProductCard({
   const isMissingPrice = unitPriceMinor === null;
   const cannotAdd = isBlockedOutOfStock || isMissingPrice;
 
-  const categoryLabel = product.category
-    ? CATEGORY_LABELS[product.category]
-    : "General";
+  const categoryLabel = formatProductCategory(product.category);
 
   return (
     <article className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
@@ -73,13 +68,7 @@ export function ProductCard({
           </p>
         </div>
 
-        {isBackorder && (
-          <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
-            {product.inStock === 0
-              ? "Out of stock — backorder allowed (fulfillment may be delayed)."
-              : `Exceeds current stock (${product.inStock}) — remaining units will be backordered.`}
-          </p>
-        )}
+        {isBackorder && <BackorderNotice inStock={product.inStock} />}
       </div>
 
       <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
@@ -120,32 +109,17 @@ export function ProductCard({
         ) : (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center rounded border border-slate-300 bg-white">
-                <button
-                  type="button"
-                  aria-label={`Decrease quantity of ${product.name}`}
-                  onClick={() =>
-                    onUpdateQuantity(product.id, quantityInCart - 1)
-                  }
-                  className="cursor-pointer px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  −
-                </button>
-                <span className="min-w-8 text-center text-sm font-semibold text-slate-900">
-                  {quantityInCart}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Increase quantity of ${product.name}`}
-                  disabled={atMaxStock || cannotAdd}
-                  onClick={() =>
-                    onUpdateQuantity(product.id, quantityInCart + 1)
-                  }
-                  className="cursor-pointer px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
-                >
-                  +
-                </button>
-              </div>
+              <QuantityStepper
+                productName={product.name}
+                quantity={quantityInCart}
+                disableIncrease={atMaxStock || cannotAdd}
+                onDecrease={() =>
+                  onUpdateQuantity(product.id, quantityInCart - 1)
+                }
+                onIncrease={() =>
+                  onUpdateQuantity(product.id, quantityInCart + 1)
+                }
+              />
 
               <button
                 type="button"

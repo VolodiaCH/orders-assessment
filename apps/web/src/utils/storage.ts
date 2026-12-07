@@ -1,8 +1,38 @@
-import type { Customer, DiscountCoupon, Order, OrderItemInput } from "@orders/shared";
+import type {
+  Customer,
+  DiscountCoupon,
+  EmailNotificationStatus,
+  Order,
+  OrderItemInput,
+  OrderItemSnapshot,
+  OrderStatus,
+  PaymentStatus,
+  ProductCategory,
+} from "@orders/shared";
 
 export const CUSTOMER_STORAGE_KEY = "orders.web.customer";
 export const CART_STORAGE_KEY = "orders.web.cart";
 export const ORDERS_STORAGE_KEY = "orders.web.orders";
+
+const VALID_ORDER_STATUSES: readonly OrderStatus[] = [
+  "pending_payment",
+  "paid",
+  "expired",
+  "refunded",
+];
+
+const VALID_PAYMENT_STATUSES: readonly PaymentStatus[] = [
+  "unpaid",
+  "failed",
+  "paid",
+  "refunded",
+];
+
+const VALID_EMAIL_STATUSES: readonly EmailNotificationStatus[] = [
+  "pending",
+  "sent",
+  "failed",
+];
 
 /**
  * Safely reads and JSON-parses a value from localStorage.
@@ -11,7 +41,7 @@ export const ORDERS_STORAGE_KEY = "orders.web.orders";
 export function readStorage<T>(
   key: string,
   fallback: T,
-  isValid?: (value: unknown) => value is T,
+  isValid: (value: unknown) => value is T,
 ): T {
   if (typeof window === "undefined") {
     return fallback;
@@ -24,11 +54,11 @@ export function readStorage<T>(
     }
 
     const parsed: unknown = JSON.parse(raw);
-    if (isValid && !isValid(parsed)) {
+    if (!isValid(parsed)) {
       return fallback;
     }
 
-    return parsed as T;
+    return parsed;
   } catch {
     return fallback;
   }
@@ -68,6 +98,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isProductCategory(value: unknown): value is ProductCategory {
+  return value === null || value === "furniture" || value === "electronics";
+}
+
 function isDiscountCoupon(value: unknown): value is DiscountCoupon {
   if (!isRecord(value)) {
     return false;
@@ -78,9 +112,7 @@ function isDiscountCoupon(value: unknown): value is DiscountCoupon {
     typeof value.expired === "boolean" &&
     typeof value.discountPercentage === "number" &&
     Number.isFinite(value.discountPercentage) &&
-    (value.category === null ||
-      value.category === "furniture" ||
-      value.category === "electronics")
+    isProductCategory(value.category)
   );
 }
 
@@ -120,6 +152,70 @@ export function isCartItems(value: unknown): value is OrderItemInput[] {
   return Array.isArray(value) && value.every(isCartItem);
 }
 
+function isOrderStatus(value: unknown): value is OrderStatus {
+  return (
+    typeof value === "string" &&
+    VALID_ORDER_STATUSES.includes(value as OrderStatus)
+  );
+}
+
+function isPaymentStatus(value: unknown): value is PaymentStatus {
+  return (
+    typeof value === "string" &&
+    VALID_PAYMENT_STATUSES.includes(value as PaymentStatus)
+  );
+}
+
+function isEmailStatus(value: unknown): value is EmailNotificationStatus {
+  return (
+    typeof value === "string" &&
+    VALID_EMAIL_STATUSES.includes(value as EmailNotificationStatus)
+  );
+}
+
+function isValidTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isOrderItemSnapshot(value: unknown): value is OrderItemSnapshot {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    typeof value.productId === "string" &&
+    value.productId.length > 0 &&
+    typeof value.productName === "string" &&
+    isProductCategory(value.category) &&
+    typeof value.quantity === "number" &&
+    Number.isInteger(value.quantity) &&
+    value.quantity > 0 &&
+    typeof value.unitPriceMinor === "number" &&
+    Number.isInteger(value.unitPriceMinor) &&
+    typeof value.lineSubtotalMinor === "number" &&
+    Number.isInteger(value.lineSubtotalMinor) &&
+    (value.outOfStockWarning === undefined ||
+      typeof value.outOfStockWarning === "boolean")
+  );
+}
+
+function isOrderPricing(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    (value.currency === "GBP" || value.currency === "EUR") &&
+    (value.deliveryCountry === "GB" || value.deliveryCountry === "IE") &&
+    typeof value.subtotalMinor === "number" &&
+    typeof value.discountMinor === "number" &&
+    typeof value.taxableAmountMinor === "number" &&
+    typeof value.vatRatePercentage === "number" &&
+    typeof value.vatMinor === "number" &&
+    typeof value.totalMinor === "number"
+  );
+}
+
 export function isOrder(value: unknown): value is Order {
   if (!isRecord(value)) {
     return false;
@@ -130,12 +226,14 @@ export function isOrder(value: unknown): value is Order {
     typeof value.customerId === "string" &&
     typeof value.customerEmail === "string" &&
     typeof value.customerName === "string" &&
-    typeof value.orderStatus === "string" &&
-    typeof value.paymentStatus === "string" &&
-    typeof value.createdAt === "string" &&
-    typeof value.expiresAt === "string" &&
+    isOrderStatus(value.orderStatus) &&
+    isPaymentStatus(value.paymentStatus) &&
+    (value.emailStatus === undefined || isEmailStatus(value.emailStatus)) &&
+    isValidTimestamp(value.createdAt) &&
+    isValidTimestamp(value.expiresAt) &&
     Array.isArray(value.items) &&
-    isRecord(value.pricing)
+    value.items.every(isOrderItemSnapshot) &&
+    isOrderPricing(value.pricing)
   );
 }
 

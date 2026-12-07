@@ -4,6 +4,9 @@ import {
   type OrderCurrency,
   type Product,
 } from "@orders/shared";
+import { BackorderNotice } from "../../components/BackorderNotice";
+import { QuantityStepper } from "../../components/QuantityStepper";
+import { formatProductCategory } from "../../utils/format";
 
 interface CartItemRowProps {
   product: Product;
@@ -39,8 +42,8 @@ export function CartItemRow({
             {product.name}
           </h2>
           {product.category && (
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium capitalize text-slate-700">
-              {product.category}
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+              {formatProductCategory(product.category)}
             </span>
           )}
         </div>
@@ -69,38 +72,17 @@ export function CartItemRow({
           </p>
         )}
 
-        {isBackorder && (
-          <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs text-amber-800">
-            {product.inStock === 0
-              ? "Out of stock — backorder allowed (fulfillment may be delayed)."
-              : `Exceeds current stock (${product.inStock}) — remaining units will be backordered.`}
-          </p>
-        )}
+        {isBackorder && <BackorderNotice inStock={product.inStock} compact />}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4 sm:justify-end">
-        <div className="inline-flex items-center rounded border border-slate-300 bg-white">
-          <button
-            type="button"
-            aria-label={`Decrease quantity of ${product.name}`}
-            onClick={() => onUpdateQuantity(product.id, quantity - 1)}
-            className="cursor-pointer px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            −
-          </button>
-          <span className="min-w-8 text-center text-sm font-semibold text-slate-900">
-            {quantity}
-          </span>
-          <button
-            type="button"
-            aria-label={`Increase quantity of ${product.name}`}
-            disabled={isBlockedOutOfStock || atMaxStock}
-            onClick={() => onUpdateQuantity(product.id, quantity + 1)}
-            className="cursor-pointer px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
-          >
-            +
-          </button>
-        </div>
+        <QuantityStepper
+          productName={product.name}
+          quantity={quantity}
+          disableIncrease={isBlockedOutOfStock || atMaxStock}
+          onDecrease={() => onUpdateQuantity(product.id, quantity - 1)}
+          onIncrease={() => onUpdateQuantity(product.id, quantity + 1)}
+        />
 
         <div className="min-w-24 text-right">
           <div className="text-sm font-semibold text-slate-900">

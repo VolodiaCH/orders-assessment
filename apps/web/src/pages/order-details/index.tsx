@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import type { PaymentSimulationOutcome } from "@orders/shared";
+import type {
+  Customer,
+  Order,
+  PaymentSimulationOutcome,
+} from "@orders/shared";
 import { useCustomer } from "../../hooks/use-customer";
 import { useOrders } from "../../hooks/use-orders";
 import {
@@ -13,36 +17,53 @@ interface ScopedFeedback extends OrderActionFeedback {
   orderId: string;
 }
 
+function resolveOrderDetailsState({
+  isSignedIn,
+  currentCustomer,
+  orderId,
+  getOrderById,
+}: {
+  isSignedIn: boolean;
+  currentCustomer: Customer | null;
+  orderId: string | undefined;
+  getOrderById: (id: string) => Order | undefined;
+}): OrderDetailsPageState {
+  if (!isSignedIn || !currentCustomer) {
+    return { status: "unauthorized" };
+  }
+
+  if (!orderId) {
+    return { status: "not_found" };
+  }
+
+  const order = getOrderById(orderId);
+  if (!order) {
+    return { status: "not_found", orderId };
+  }
+
+  const isOwner =
+    order.customerId === currentCustomer.id &&
+    order.customerEmail.toLowerCase() === currentCustomer.email.toLowerCase();
+
+  if (!isOwner) {
+    return { status: "forbidden", orderId: order.id };
+  }
+
+  return { status: "ready", order };
+}
+
 export default function OrderDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const { currentCustomer, isSignedIn } = useCustomer();
   const { getOrderById, simulatePayment, requestRefund } = useOrders();
   const [feedback, setFeedback] = useState<ScopedFeedback | null>(null);
 
-  const pageState: OrderDetailsPageState = (() => {
-    if (!isSignedIn || !currentCustomer) {
-      return { status: "unauthorized" };
-    }
-
-    if (!id) {
-      return { status: "not_found" };
-    }
-
-    const order = getOrderById(id);
-    if (!order) {
-      return { status: "not_found", orderId: id };
-    }
-
-    const isOwner =
-      order.customerId === currentCustomer.id &&
-      order.customerEmail.toLowerCase() === currentCustomer.email.toLowerCase();
-
-    if (!isOwner) {
-      return { status: "forbidden", orderId: order.id };
-    }
-
-    return { status: "ready", order };
-  })();
+  const pageState = resolveOrderDetailsState({
+    isSignedIn,
+    currentCustomer,
+    orderId: id,
+    getOrderById,
+  });
 
   const handleSimulatePayment = (outcome: PaymentSimulationOutcome) => {
     if (pageState.status !== "ready") {

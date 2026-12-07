@@ -12,10 +12,11 @@ import { useCustomer } from "../../hooks/use-customer";
 import { useOrders } from "../../hooks/use-orders";
 import { MOCK_PRODUCTS } from "../../mock/catalog";
 import { buildPricedCartLines } from "../../utils/cart-lines";
+import {
+  DEFAULT_DELIVERY_COUNTRY,
+  DEFAULT_ORDER_CURRENCY,
+} from "../../utils/defaults";
 import { CartView } from "./CartView";
-
-const FALLBACK_CURRENCY: OrderCurrency = "GBP";
-const FALLBACK_COUNTRY: DeliveryCountry = "GB";
 
 export default function CartPage() {
   const navigate = useNavigate();
@@ -26,9 +27,9 @@ export default function CartPage() {
   const [selectedCouponCode, setSelectedCouponCode] = useState<string>("");
 
   const currency: OrderCurrency =
-    currentCustomer?.orderCurrency ?? FALLBACK_CURRENCY;
+    currentCustomer?.orderCurrency ?? DEFAULT_ORDER_CURRENCY;
   const deliveryCountry: DeliveryCountry =
-    currentCustomer?.deliveryCountry ?? FALLBACK_COUNTRY;
+    currentCustomer?.deliveryCountry ?? DEFAULT_DELIVERY_COUNTRY;
 
   const activeCoupons = useMemo(
     () =>

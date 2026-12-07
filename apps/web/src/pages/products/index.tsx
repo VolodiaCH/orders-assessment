@@ -3,16 +3,15 @@ import { getProductPriceMinor, type OrderCurrency } from "@orders/shared";
 import { useCart } from "../../hooks/use-cart";
 import { useCustomer } from "../../hooks/use-customer";
 import { MOCK_PRODUCTS } from "../../mock/catalog";
+import { DEFAULT_ORDER_CURRENCY } from "../../utils/defaults";
 import { ProductsView, type PricedProduct } from "./ProductsView";
-
-const FALLBACK_CURRENCY: OrderCurrency = "GBP";
 
 export default function ProductsPage() {
   const { currentCustomer, isSignedIn } = useCustomer();
   const { getItemQuantity, addItem, updateQuantity } = useCart();
 
   const activeCurrency: OrderCurrency =
-    currentCustomer?.orderCurrency ?? FALLBACK_CURRENCY;
+    currentCustomer?.orderCurrency ?? DEFAULT_ORDER_CURRENCY;
 
   const pricedProducts: PricedProduct[] = useMemo(
     () =>
@@ -34,7 +33,7 @@ export default function ProductsPage() {
       isSignedIn={isSignedIn}
       customerName={currentCustomer?.name}
       deliveryCountry={currentCustomer?.deliveryCountry}
-      fallbackCurrency={FALLBACK_CURRENCY}
+      fallbackCurrency={DEFAULT_ORDER_CURRENCY}
       getItemQuantity={getItemQuantity}
       onAddProduct={handleAddProduct}
       onUpdateQuantity={updateQuantity}
