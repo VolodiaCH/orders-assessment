@@ -1,12 +1,10 @@
 import { Link } from "react-router-dom";
-import {
-  formatMinorToCurrency,
-  type DeliveryCountry,
-  type DiscountCoupon,
-  type Order,
-  type OrderCurrency,
-  type OrderPricingBreakdown,
-  type PricedCartLine,
+import type {
+  DeliveryCountry,
+  DiscountCoupon,
+  OrderCurrency,
+  OrderPricingBreakdown,
+  PricedCartLine,
 } from "@orders/shared";
 import { CartItemRow } from "./CartItemRow";
 import { CartSummary } from "./CartSummary";
@@ -24,7 +22,6 @@ interface CartViewProps {
   hasBlockingStockLines: boolean;
   hasBackorderLines: boolean;
   canCreateOrder: boolean;
-  createdOrder: Order | null;
   onSelectCoupon: (code: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onRemoveItem: (productId: string) => void;
@@ -45,7 +42,6 @@ export function CartView({
   hasBlockingStockLines,
   hasBackorderLines,
   canCreateOrder,
-  createdOrder,
   onSelectCoupon,
   onUpdateQuantity,
   onRemoveItem,
@@ -58,42 +54,6 @@ export function CartView({
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold text-slate-900">Cart</h1>
         </div>
-
-        {createdOrder && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-950">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">
-                Order created ({createdOrder.id})
-              </h2>
-              <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                {createdOrder.orderStatus}
-              </span>
-            </div>
-            <p className="mt-1 text-emerald-900">
-              Your order has been created in local state with{" "}
-              <span className="font-medium">{createdOrder.paymentStatus}</span>{" "}
-              payment status.
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-emerald-900">
-              <span>
-                Items:{" "}
-                {createdOrder.items.reduce(
-                  (sum, item) => sum + item.quantity,
-                  0,
-                )}
-              </span>
-              <span>
-                Total:{" "}
-                <strong>
-                  {formatMinorToCurrency(
-                    createdOrder.pricing.totalMinor,
-                    createdOrder.pricing.currency,
-                  )}
-                </strong>
-              </span>
-            </div>
-          </div>
-        )}
 
         <div className="rounded-lg border border-slate-200 bg-white p-8 text-center">
           <p className="text-sm text-slate-600">Your shopping cart is empty.</p>
