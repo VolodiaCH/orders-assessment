@@ -4,7 +4,9 @@ import type { Customer } from "@orders/shared";
 interface SignInViewProps {
   email: string;
   error: string | null;
+  isSubmitting: boolean;
   availableCustomers: Customer[];
+  isLoadingCustomers: boolean;
   onEmailChange: (value: string) => void;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
   onQuickSignIn: (customerEmail: string) => void;
@@ -13,7 +15,9 @@ interface SignInViewProps {
 export function SignInView({
   email,
   error,
+  isSubmitting,
   availableCustomers,
+  isLoadingCustomers,
   onEmailChange,
   onSubmit,
   onQuickSignIn,
@@ -53,9 +57,10 @@ export function SignInView({
 
           <button
             type="submit"
-            className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            disabled={isSubmitting}
+            className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Continue
+            {isSubmitting ? "Signing in…" : "Continue"}
           </button>
         </form>
       </div>
@@ -64,32 +69,42 @@ export function SignInView({
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
           Available test customers
         </h2>
-        <div className="mt-3 space-y-3">
-          {availableCustomers.map((customer) => (
-            <div
-              key={customer.id}
-              className="flex flex-col justify-between gap-3 rounded border border-slate-200 p-3 sm:flex-row sm:items-center"
-            >
-              <div className="space-y-1">
-                <div className="text-sm font-medium text-slate-900">
-                  {customer.name}{" "}
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-700">
-                    {customer.deliveryCountry} · {customer.orderCurrency}
-                  </span>
-                </div>
-                <div className="text-xs text-slate-600">{customer.email}</div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => onQuickSignIn(customer.email)}
-                className="shrink-0 rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+        {isLoadingCustomers ? (
+          <p className="mt-3 text-sm text-slate-600">Loading customers…</p>
+        ) : availableCustomers.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">
+            No customers are available right now.
+          </p>
+        ) : (
+          <div className="mt-3 space-y-3">
+            {availableCustomers.map((customer) => (
+              <div
+                key={customer.id}
+                className="flex flex-col justify-between gap-3 rounded border border-slate-200 p-3 sm:flex-row sm:items-center"
               >
-                Use profile
-              </button>
-            </div>
-          ))}
-        </div>
+                <div className="space-y-1">
+                  <div className="text-sm font-medium text-slate-900">
+                    {customer.name}{" "}
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-700">
+                      {customer.deliveryCountry} · {customer.orderCurrency}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-600">{customer.email}</div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onQuickSignIn(customer.email)}
+                  disabled={isSubmitting}
+                  className="shrink-0 rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Use profile
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

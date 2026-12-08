@@ -18,6 +18,9 @@ interface CartViewProps {
   activeCoupons: DiscountCoupon[];
   selectedCoupon: DiscountCoupon | null;
   pricing: OrderPricingBreakdown;
+  hasCartItems: boolean;
+  isLoadingProducts: boolean;
+  productsError: string | null;
   hasMissingPriceLines: boolean;
   hasBlockingStockLines: boolean;
   hasBackorderLines: boolean;
@@ -38,6 +41,9 @@ export function CartView({
   activeCoupons,
   selectedCoupon,
   pricing,
+  hasCartItems,
+  isLoadingProducts,
+  productsError,
   hasMissingPriceLines,
   hasBlockingStockLines,
   hasBackorderLines,
@@ -48,7 +54,7 @@ export function CartView({
   onClearCart,
   onCreateOrder,
 }: CartViewProps) {
-  if (pricedLines.length === 0) {
+  if (!hasCartItems) {
     return (
       <section className="space-y-6">
         <div className="flex items-center justify-between gap-3">
@@ -63,6 +69,20 @@ export function CartView({
           >
             Browse products
           </Link>
+        </div>
+      </section>
+    );
+  }
+
+  if (isLoadingProducts) {
+    return (
+      <section className="space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-slate-900">Cart</h1>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+          Checking current stock and prices…
         </div>
       </section>
     );
@@ -101,6 +121,12 @@ export function CartView({
           >
             Sign in
           </Link>
+        </div>
+      )}
+
+      {productsError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Could not refresh product stock and prices: {productsError}
         </div>
       )}
 

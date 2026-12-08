@@ -1,27 +1,31 @@
 import { useState, type SubmitEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { useCustomer } from "../../hooks/use-customer";
-import { MOCK_CUSTOMERS } from "../../mock/customers";
 import { SignInView } from "./SignInView";
 
 export default function SignInPage() {
-  const { isSignedIn, signInByEmail } = useCustomer();
+  const { isSignedIn, signInByEmail, customers, isLoadingCustomers, customersError } =
+    useCustomer();
 
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (isSignedIn) {
     return <Navigate to="/" replace />;
   }
 
-  const handleSignIn = (targetEmail: string) => {
+  const handleSignIn = async (targetEmail: string) => {
     const trimmed = targetEmail.trim();
     if (!trimmed) {
       setError("Please enter a customer email.");
       return;
     }
 
-    const result = signInByEmail(trimmed);
+    setIsSubmitting(true);
+    const result = await signInByEmail(trimmed);
+    setIsSubmitting(false);
+
     if (!result.ok) {
       setError(result.error);
       return;
@@ -32,7 +36,7 @@ export default function SignInPage() {
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    handleSignIn(email);
+    void handleSignIn(email);
   };
 
   const handleEmailChange = (value: string) => {
@@ -45,11 +49,13 @@ export default function SignInPage() {
   return (
     <SignInView
       email={email}
-      error={error}
-      availableCustomers={MOCK_CUSTOMERS}
+      error={error ?? customersError}
+      isSubmitting={isSubmitting}
+      availableCustomers={customers}
+      isLoadingCustomers={isLoadingCustomers}
       onEmailChange={handleEmailChange}
       onSubmit={handleSubmit}
-      onQuickSignIn={handleSignIn}
+      onQuickSignIn={(customerEmail) => void handleSignIn(customerEmail)}
     />
   );
 }

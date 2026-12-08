@@ -5,11 +5,13 @@ import type {
   Order,
   OrderItemInput,
   PaymentSimulationOutcome,
+  Product,
 } from "@orders/shared";
 
 export interface CreateOrderInput {
   customer: Customer;
   items: readonly OrderItemInput[];
+  catalog: readonly Product[];
   coupon?: DiscountCoupon | null;
 }
 

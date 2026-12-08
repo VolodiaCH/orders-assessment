@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   calculateOrderPricing,
@@ -10,7 +10,7 @@ import {
 import { useCart } from "../../hooks/use-cart";
 import { useCustomer } from "../../hooks/use-customer";
 import { useOrders } from "../../hooks/use-orders";
-import { MOCK_PRODUCTS } from "../../mock/catalog";
+import { useProducts } from "../../hooks/use-products";
 import { buildPricedCartLines } from "../../utils/cart-lines";
 import {
   DEFAULT_DELIVERY_COUNTRY,
@@ -23,8 +23,15 @@ export default function CartPage() {
   const { currentCustomer, isSignedIn } = useCustomer();
   const { items, updateQuantity, removeItem, clearCart } = useCart();
   const { createOrder } = useOrders();
+  const { products, isLoading, error, refetch } = useProducts();
 
   const [selectedCouponCode, setSelectedCouponCode] = useState<string>("");
+
+  useEffect(() => {
+    // Re-check stock/prices every time the cart is opened, since this is the
+    // last step before creating an order.
+    void refetch();
+  }, [refetch]);
 
   const currency: OrderCurrency =
     currentCustomer?.orderCurrency ?? DEFAULT_ORDER_CURRENCY;
@@ -46,8 +53,8 @@ export default function CartPage() {
   );
 
   const pricedLines: PricedCartLine[] = useMemo(
-    () => buildPricedCartLines(items, MOCK_PRODUCTS, currency),
-    [items, currency],
+    () => buildPricedCartLines(items, products, currency),
+    [items, products, currency],
   );
 
   const missingPriceLines = pricedLines.filter(
@@ -74,6 +81,8 @@ export default function CartPage() {
   const canCreateOrder =
     isSignedIn &&
     currentCustomer !== null &&
+    !isLoading &&
+    error === null &&
     pricedLines.length > 0 &&
     missingPriceLines.length === 0 &&
     blockingStockLines.length === 0;
@@ -86,6 +95,7 @@ export default function CartPage() {
     const newOrder = createOrder({
       customer: currentCustomer,
       items,
+      catalog: products,
       coupon: selectedCoupon,
     });
 
@@ -104,6 +114,9 @@ export default function CartPage() {
       activeCoupons={activeCoupons}
       selectedCoupon={selectedCoupon}
       pricing={pricing}
+      hasCartItems={items.length > 0}
+      isLoadingProducts={isLoading}
+      productsError={error}
       hasMissingPriceLines={missingPriceLines.length > 0}
       hasBlockingStockLines={blockingStockLines.length > 0}
       hasBackorderLines={backorderLines.length > 0}

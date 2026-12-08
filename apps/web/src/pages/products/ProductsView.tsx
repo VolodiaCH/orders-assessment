@@ -14,6 +14,8 @@ interface ProductsViewProps {
   customerName?: string;
   deliveryCountry?: string;
   fallbackCurrency: OrderCurrency;
+  isLoading: boolean;
+  error: string | null;
   getItemQuantity: (productId: string) => number;
   onAddProduct: (productId: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
@@ -26,6 +28,8 @@ export function ProductsView({
   customerName,
   deliveryCountry,
   fallbackCurrency,
+  isLoading,
+  error,
   getItemQuantity,
   onAddProduct,
   onUpdateQuantity,
@@ -67,20 +71,38 @@ export function ProductsView({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {products.map(({ product, unitPriceMinor }) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            unitPriceMinor={unitPriceMinor}
-            currency={currency}
-            isFallbackCurrency={isFallbackCurrency}
-            quantityInCart={getItemQuantity(product.id)}
-            onAdd={onAddProduct}
-            onUpdateQuantity={onUpdateQuantity}
-          />
-        ))}
-      </div>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Could not load products: {error}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+          Loading products…
+        </div>
+      ) : products.length === 0 ? (
+        !error && (
+          <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+            No products are available right now.
+          </div>
+        )
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {products.map(({ product, unitPriceMinor }) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              unitPriceMinor={unitPriceMinor}
+              currency={currency}
+              isFallbackCurrency={isFallbackCurrency}
+              quantityInCart={getItemQuantity(product.id)}
+              onAdd={onAddProduct}
+              onUpdateQuantity={onUpdateQuantity}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

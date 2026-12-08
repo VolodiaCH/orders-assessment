@@ -1,6 +1,4 @@
 import type {
-  Customer,
-  DiscountCoupon,
   EmailNotificationStatus,
   Order,
   OrderItemInput,
@@ -10,7 +8,7 @@ import type {
   ProductCategory,
 } from "@orders/shared";
 
-export const CUSTOMER_STORAGE_KEY = "orders.web.customer";
+export const CUSTOMER_EMAIL_STORAGE_KEY = "orders.web.customer-email";
 export const CART_STORAGE_KEY = "orders.web.cart";
 export const ORDERS_STORAGE_KEY = "orders.web.orders";
 
@@ -102,36 +100,8 @@ function isProductCategory(value: unknown): value is ProductCategory {
   return value === null || value === "furniture" || value === "electronics";
 }
 
-function isDiscountCoupon(value: unknown): value is DiscountCoupon {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  return (
-    typeof value.code === "string" &&
-    typeof value.expired === "boolean" &&
-    typeof value.discountPercentage === "number" &&
-    Number.isFinite(value.discountPercentage) &&
-    isProductCategory(value.category)
-  );
-}
-
-export function isCustomer(value: unknown): value is Customer {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  return (
-    typeof value.id === "string" &&
-    typeof value.name === "string" &&
-    typeof value.email === "string" &&
-    (value.deliveryCountry === "GB" || value.deliveryCountry === "IE") &&
-    (value.orderCurrency === "GBP" || value.orderCurrency === "EUR") &&
-    typeof value.completedOrdersCount === "number" &&
-    typeof value.abandonedOrdersCount === "number" &&
-    Array.isArray(value.discountCoupons) &&
-    value.discountCoupons.every(isDiscountCoupon)
-  );
+export function isStoredEmail(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
 }
 
 function isCartItem(value: unknown): value is OrderItemInput {

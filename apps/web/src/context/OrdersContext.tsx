@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Order, PaymentSimulationOutcome } from "@orders/shared";
-import { MOCK_PRODUCTS } from "../mock/catalog";
 import {
   applyPaymentTransition,
   applyRefundTransition,
@@ -65,12 +64,13 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     const createOrder = ({
       customer,
       items,
+      catalog,
       coupon = null,
     }: CreateOrderInput): Order => {
       const newOrder = buildNewOrderSnapshot({
         customer,
         items,
-        catalog: MOCK_PRODUCTS,
+        catalog,
         coupon,
       });
 
