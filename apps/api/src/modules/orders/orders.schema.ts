@@ -20,3 +20,9 @@ export const orderIdParamSchema = z.object({
 export const listOrdersQuerySchema = z.object({
   customerEmail: z.string().email().optional(),
 });
+
+export const simulatePaymentRequestSchema = z.object({
+  outcome: z.enum(["success", "failed"]),
+});
+
+export type SimulatePaymentInput = z.infer<typeof simulatePaymentRequestSchema>;

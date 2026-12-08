@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type {
   DeliveryCountry,
+  EmailNotificationStatus,
   Order,
   OrderCurrency,
   OrderItemSnapshot,
@@ -10,6 +11,7 @@ import type {
   ProductCategory,
 } from "@orders/shared";
 import { getPool } from "../../db/pool";
+import { findLatestEmailStatusesByOrderIds } from "../notifications/notifications.repository";
 
 interface OrderRow {
   id: string;
@@ -40,6 +42,7 @@ interface OrderItemRow {
   quantity: number;
   line_subtotal_minor: number;
   out_of_stock_warning: boolean;
+  stock_decrement: number;
 }
 
 const ORDER_COLUMNS = `
@@ -50,7 +53,7 @@ const ORDER_COLUMNS = `
 
 const ORDER_ITEM_COLUMNS = `
   order_id, product_id, product_name, category, unit_price_minor,
-  quantity, line_subtotal_minor, out_of_stock_warning
+  quantity, line_subtotal_minor, out_of_stock_warning, stock_decrement
 `;
 
 function mapOrderItemRow(row: OrderItemRow): OrderItemSnapshot {
@@ -65,7 +68,11 @@ function mapOrderItemRow(row: OrderItemRow): OrderItemSnapshot {
   };
 }
 
-function mapOrderRow(row: OrderRow, items: OrderItemSnapshot[]): Order {
+function mapOrderRow(
+  row: OrderRow,
+  items: OrderItemSnapshot[],
+  emailStatus: EmailNotificationStatus | undefined,
+): Order {
   const pricing: OrderPricingBreakdown = {
     currency: row.currency,
     deliveryCountry: row.delivery_country,
@@ -87,6 +94,7 @@ function mapOrderRow(row: OrderRow, items: OrderItemSnapshot[]): Order {
     pricing,
     orderStatus: row.order_status,
     paymentStatus: row.payment_status,
+    emailStatus,
     createdAt: row.created_at.toISOString(),
     expiresAt: row.expires_at.toISOString(),
   };
@@ -117,7 +125,11 @@ async function fetchOrders(whereClause: string, params: unknown[]): Promise<Orde
     itemsByOrderId.set(row.order_id, items);
   }
 
-  return orderRows.map((row) => mapOrderRow(row, itemsByOrderId.get(row.id) ?? []));
+  const emailStatusByOrderId = await findLatestEmailStatusesByOrderIds(orderIds);
+
+  return orderRows.map((row) =>
+    mapOrderRow(row, itemsByOrderId.get(row.id) ?? [], emailStatusByOrderId.get(row.id)),
+  );
 }
 
 export async function findOrderById(id: string): Promise<Order | null> {
@@ -132,6 +144,17 @@ export async function listOrders(filter: { customerEmail?: string }): Promise<Or
   return fetchOrders("", []);
 }
 
+/**
+ * An order item snapshot plus the stock quantity actually decremented for it
+ * at creation time. `stockDecrement` can be less than `quantity` for
+ * backorders (product sold while out of stock) — restoring stock on
+ * expiration/refund must use this actual amount, not `quantity`, or it
+ * inflates `products.in_stock` beyond what was ever reserved.
+ */
+export interface OrderItemPersistInput extends OrderItemSnapshot {
+  stockDecrement: number;
+}
+
 export interface InsertOrderParams {
   customerId: string;
   customerEmail: string;
@@ -140,7 +163,7 @@ export interface InsertOrderParams {
   deliveryCountry: DeliveryCountry;
   pricing: OrderPricingBreakdown;
   appliedCouponCode: string | null;
-  items: OrderItemSnapshot[];
+  items: OrderItemPersistInput[];
   expiresAt: Date;
 }
 
@@ -185,7 +208,7 @@ export async function insertOrderWithItems(
   for (const item of params.items) {
     await client.query(
       `INSERT INTO order_items (${ORDER_ITEM_COLUMNS})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         orderRow.id,
         item.productId,
@@ -195,6 +218,7 @@ export async function insertOrderWithItems(
         item.quantity,
         item.lineSubtotalMinor,
         item.outOfStockWarning ?? false,
+        item.stockDecrement,
       ],
     );
   }
@@ -205,11 +229,98 @@ export async function insertOrderWithItems(
     customerEmail: params.customerEmail,
     customerName: params.customerName,
     appliedCouponCode: params.appliedCouponCode,
-    items: params.items,
+    items: params.items.map(({ stockDecrement, ...item }) => item),
     pricing: params.pricing,
     orderStatus: "pending_payment",
     paymentStatus: "unpaid",
     createdAt: orderRow.created_at.toISOString(),
     expiresAt: orderRow.expires_at.toISOString(),
   };
+}
+
+export interface OrderStateRow {
+  id: string;
+  customerEmail: string;
+  orderStatus: OrderStatus;
+  paymentStatus: PaymentStatus;
+  expiresAt: Date;
+}
+
+/**
+ * Locks the order row for the duration of the enclosing transaction so
+ * concurrent pay/refund requests on the same order cannot race.
+ */
+export async function lockOrderStateById(
+  client: PoolClient,
+  id: string,
+): Promise<OrderStateRow | null> {
+  const { rows } = await client.query<{
+    id: string;
+    customer_email: string;
+    order_status: OrderStatus;
+    payment_status: PaymentStatus;
+    expires_at: Date;
+  }>(
+    `SELECT id, customer_email, order_status, payment_status, expires_at
+     FROM orders WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
+
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    customerEmail: row.customer_email,
+    orderStatus: row.order_status,
+    paymentStatus: row.payment_status,
+    expiresAt: row.expires_at,
+  };
+}
+
+export async function markOrderExpired(client: PoolClient, id: string): Promise<void> {
+  await client.query(`UPDATE orders SET order_status = 'expired' WHERE id = $1`, [id]);
+}
+
+export async function markOrderPaymentFailed(client: PoolClient, id: string): Promise<void> {
+  await client.query(`UPDATE orders SET payment_status = 'failed' WHERE id = $1`, [id]);
+}
+
+export async function markOrderPaid(client: PoolClient, id: string): Promise<void> {
+  await client.query(
+    `UPDATE orders SET order_status = 'paid', payment_status = 'paid', paid_at = now() WHERE id = $1`,
+    [id],
+  );
+}
+
+export async function markOrderRefunded(client: PoolClient, id: string): Promise<void> {
+  await client.query(
+    `UPDATE orders SET order_status = 'refunded', payment_status = 'refunded', refunded_at = now() WHERE id = $1`,
+    [id],
+  );
+}
+
+export interface OrderItemStockReservation {
+  productId: string;
+  stockDecrement: number;
+}
+
+/**
+ * Reads the actual stock quantity decremented per product for an order
+ * (not the ordered `quantity`, which may exceed what was actually taken
+ * from stock for a backorder). Used to restore stock exactly when an order
+ * is expired or refunded.
+ */
+export async function findOrderItemStockReservations(
+  client: PoolClient,
+  orderId: string,
+): Promise<OrderItemStockReservation[]> {
+  const { rows } = await client.query<{ product_id: string; stock_decrement: number }>(
+    `SELECT product_id, stock_decrement FROM order_items WHERE order_id = $1`,
+    [orderId],
+  );
+
+  return rows.map((row) => ({ productId: row.product_id, stockDecrement: row.stock_decrement }));
 }

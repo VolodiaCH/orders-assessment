@@ -69,3 +69,17 @@ export async function decrementProductStock(
     [productId, quantity],
   );
 }
+
+/**
+ * Restores previously reserved stock when an order is expired or refunded.
+ */
+export async function restoreProductStock(
+  client: PoolClient,
+  productId: string,
+  quantity: number,
+): Promise<void> {
+  await client.query(
+    `UPDATE products SET in_stock = in_stock + $2, updated_at = now() WHERE id = $1`,
+    [productId, quantity],
+  );
+}

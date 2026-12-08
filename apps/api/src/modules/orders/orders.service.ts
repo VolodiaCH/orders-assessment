@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import {
   buildPricedCartLines,
   calculateOrderPricing,
@@ -6,18 +7,30 @@ import {
   type DiscountCoupon,
   type Order,
   type OrderItemInput,
-  type OrderItemSnapshot,
 } from "@orders/shared";
 import { getPool } from "../../db/pool";
+import { withTransaction } from "../../db/transaction";
 import { ApiError } from "../../lib/api-error";
 import { findCustomerByEmail } from "../customers/customers.repository";
-import { decrementProductStock, findProductsByIdsForUpdate } from "../products/products.repository";
+import {
+  decrementProductStock,
+  findProductsByIdsForUpdate,
+  restoreProductStock,
+} from "../products/products.repository";
+import { enqueueOrderConfirmationEmail } from "../notifications/notifications.repository";
 import {
   findOrderById as findOrderByIdInRepository,
+  findOrderItemStockReservations,
   insertOrderWithItems,
   listOrders as listOrdersInRepository,
+  lockOrderStateById,
+  markOrderExpired,
+  markOrderPaid,
+  markOrderPaymentFailed,
+  markOrderRefunded,
+  type OrderItemPersistInput,
 } from "./orders.repository";
-import type { CreateOrderInput } from "./orders.schema";
+import type { CreateOrderInput, SimulatePaymentInput } from "./orders.schema";
 
 const ORDER_EXPIRATION_MS = 10 * 60 * 1000;
 
@@ -84,10 +97,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
   const coupon = resolveCoupon(customer, input.couponCode);
   const items = aggregateItemsByProduct(input.items);
 
-  const client = await getPool().connect();
-  try {
-    await client.query("BEGIN");
-
+  return withTransaction(getPool(), async (client) => {
     const productIds = items.map((item) => item.productId);
     const lockedProducts = await findProductsByIdsForUpdate(productIds, client);
     const lockedProductsById = new Map(lockedProducts.map((product) => [product.id, product]));
@@ -103,7 +113,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
 
     const pricedLines = buildPricedCartLines(items, lockedProducts, customer.orderCurrency);
 
-    const orderItems: OrderItemSnapshot[] = pricedLines.map((line) => {
+    const orderItems: OrderItemPersistInput[] = pricedLines.map((line) => {
       if (line.unitPriceMinor === null || line.lineSubtotalMinor === null) {
         throw new ApiError(
           400,
@@ -136,6 +146,11 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
         unitPriceMinor: line.unitPriceMinor,
         lineSubtotalMinor: line.lineSubtotalMinor,
         outOfStockWarning: stockStatus.isBackorder,
+        // Mirrors decrementProductStock's GREATEST(in_stock - quantity, 0)
+        // clamp: this is the amount actually taken from stock, which can be
+        // less than `quantity` for a backorder. Must stay in sync with that
+        // clamp so expiration/refund restores the exact amount reserved.
+        stockDecrement: Math.min(line.product.inStock, line.quantity),
       };
     });
 
@@ -150,7 +165,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
       await decrementProductStock(client, item.productId, item.quantity);
     }
 
-    const order = await insertOrderWithItems(client, {
+    return insertOrderWithItems(client, {
       customerId: customer.id,
       customerEmail: customer.email,
       customerName: customer.name,
@@ -161,15 +176,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
       items: orderItems,
       expiresAt: new Date(Date.now() + ORDER_EXPIRATION_MS),
     });
-
-    await client.query("COMMIT");
-    return order;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 export async function getOrderById(id: string): Promise<Order> {
@@ -182,4 +189,99 @@ export async function getOrderById(id: string): Promise<Order> {
 
 export async function listOrdersByFilter(filter: { customerEmail?: string }): Promise<Order[]> {
   return listOrdersInRepository(filter);
+}
+
+async function restoreStockForOrder(client: PoolClient, orderId: string): Promise<void> {
+  const reservations = await findOrderItemStockReservations(client, orderId);
+  for (const reservation of reservations) {
+    await restoreProductStock(client, reservation.productId, reservation.stockDecrement);
+  }
+}
+
+function buildExpiredOrderError(id: string): ApiError {
+  return new ApiError(409, "ORDER_EXPIRED", `Order "${id}" has expired and can no longer be paid.`);
+}
+
+/**
+ * Simulates a payment outcome for a pending order. Runs under a row lock on
+ * the order so concurrent pay attempts cannot race. An order found past its
+ * `expiresAt` is lazily transitioned to `expired` (restoring its reserved
+ * stock) and the payment is rejected, rather than silently accepted. Any
+ * order already in `expired` status — whether just transitioned above or on
+ * a prior request — consistently rejects with `ORDER_EXPIRED`.
+ */
+export async function simulateOrderPayment(
+  id: string,
+  input: SimulatePaymentInput,
+): Promise<Order> {
+  const rejection = await withTransaction(getPool(), async (client) => {
+    const orderState = await lockOrderStateById(client, id);
+    if (!orderState) {
+      throw new ApiError(404, "ORDER_NOT_FOUND", `Order "${id}" was not found.`);
+    }
+
+    const isNewlyExpired =
+      orderState.orderStatus === "pending_payment" &&
+      orderState.expiresAt.getTime() <= Date.now();
+
+    if (isNewlyExpired) {
+      await restoreStockForOrder(client, id);
+      await markOrderExpired(client, id);
+      return buildExpiredOrderError(id);
+    }
+
+    if (orderState.orderStatus === "expired") {
+      return buildExpiredOrderError(id);
+    }
+
+    if (orderState.orderStatus !== "pending_payment") {
+      throw new ApiError(
+        409,
+        "INVALID_ORDER_STATE",
+        `Order "${id}" is "${orderState.orderStatus}" and cannot be paid.`,
+      );
+    }
+
+    if (input.outcome === "failed") {
+      await markOrderPaymentFailed(client, id);
+    } else {
+      await markOrderPaid(client, id);
+      await enqueueOrderConfirmationEmail(client, id, orderState.customerEmail);
+    }
+
+    return null;
+  });
+
+  if (rejection) {
+    throw rejection;
+  }
+
+  return getOrderById(id);
+}
+
+/**
+ * Processes a full refund for a paid order. Runs under a row lock on the
+ * order so concurrent refund/pay attempts cannot race, and atomically
+ * restores the stock reserved by the order's items.
+ */
+export async function refundOrder(id: string): Promise<Order> {
+  await withTransaction(getPool(), async (client) => {
+    const orderState = await lockOrderStateById(client, id);
+    if (!orderState) {
+      throw new ApiError(404, "ORDER_NOT_FOUND", `Order "${id}" was not found.`);
+    }
+
+    if (orderState.orderStatus !== "paid" || orderState.paymentStatus !== "paid") {
+      throw new ApiError(
+        409,
+        "INVALID_ORDER_STATE",
+        `Order "${id}" is not eligible for a full refund.`,
+      );
+    }
+
+    await restoreStockForOrder(client, id);
+    await markOrderRefunded(client, id);
+  });
+
+  return getOrderById(id);
 }

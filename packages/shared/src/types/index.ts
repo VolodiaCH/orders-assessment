@@ -92,6 +92,10 @@ export interface SimulatePaymentRequest {
   outcome: PaymentSimulationOutcome;
 }
 
+export type SimulatePaymentResponse = Order;
+
+export type RefundOrderResponse = Order;
+
 export interface HealthCheckResponse {
   status: "ok" | "error";
   database: "up" | "down";
@@ -105,6 +109,8 @@ export type ApiErrorCode =
   | "INSUFFICIENT_STOCK"
   | "INVALID_COUPON"
   | "ORDER_NOT_FOUND"
+  | "ORDER_EXPIRED"
+  | "INVALID_ORDER_STATE"
   | "INTERNAL_ERROR";
 
 export interface ApiErrorBody {
