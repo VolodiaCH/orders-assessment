@@ -91,3 +91,26 @@ export type PaymentSimulationOutcome = "success" | "failed";
 export interface SimulatePaymentRequest {
   outcome: PaymentSimulationOutcome;
 }
+
+export interface HealthCheckResponse {
+  status: "ok" | "error";
+  database: "up" | "down";
+}
+
+export type ApiErrorCode =
+  | "VALIDATION_ERROR"
+  | "CUSTOMER_NOT_FOUND"
+  | "PRODUCT_NOT_FOUND"
+  | "OUT_OF_STOCK"
+  | "INSUFFICIENT_STOCK"
+  | "INVALID_COUPON"
+  | "ORDER_NOT_FOUND"
+  | "INTERNAL_ERROR";
+
+export interface ApiErrorBody {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+    details?: unknown;
+  };
+}

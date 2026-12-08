@@ -2,6 +2,7 @@ import type {
   DeliveryCountry,
   DiscountCoupon,
   OrderCurrency,
+  OrderItemInput,
   OrderPricingBreakdown,
   Product,
 } from "../types";
@@ -39,6 +40,38 @@ export interface PricedCartLine {
   quantity: number;
   unitPriceMinor: number | null;
   lineSubtotalMinor: number | null;
+}
+
+/**
+ * Resolves order items against the product catalog and computes per-line
+ * pricing in the requested currency. Unknown product IDs are skipped.
+ */
+export function buildPricedCartLines(
+  items: readonly OrderItemInput[],
+  products: readonly Product[],
+  currency: OrderCurrency,
+): PricedCartLine[] {
+  return items.flatMap((item) => {
+    const product = products.find((candidate) => candidate.id === item.productId);
+    if (!product) {
+      return [];
+    }
+
+    const unitPriceMinor = getProductPriceMinor(product, currency);
+    const lineSubtotalMinor =
+      unitPriceMinor !== null
+        ? calculateLineSubtotalMinor(unitPriceMinor, item.quantity)
+        : null;
+
+    return [
+      {
+        product,
+        quantity: item.quantity,
+        unitPriceMinor,
+        lineSubtotalMinor,
+      },
+    ];
+  });
 }
 
 export function calculateOrderPricing(
