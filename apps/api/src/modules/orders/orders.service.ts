@@ -191,7 +191,13 @@ export async function listOrdersByFilter(filter: { customerEmail?: string }): Pr
   return listOrdersInRepository(filter);
 }
 
-async function restoreStockForOrder(client: PoolClient, orderId: string): Promise<void> {
+/**
+ * Restores the stock reserved by an order's items (the actual
+ * `stockDecrement` taken at creation time, not `quantity`). Shared by the
+ * payment/refund flows here and the expiration worker so this domain
+ * invariant lives in exactly one place.
+ */
+export async function restoreStockForOrder(client: PoolClient, orderId: string): Promise<void> {
   const reservations = await findOrderItemStockReservations(client, orderId);
   for (const reservation of reservations) {
     await restoreProductStock(client, reservation.productId, reservation.stockDecrement);

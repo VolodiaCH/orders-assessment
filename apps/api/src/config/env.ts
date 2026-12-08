@@ -9,6 +9,14 @@ const EnvSchema = z.object({
     .optional()
     .transform((value) => value === "true"),
   PORT: z.coerce.number().int().positive().default(4000),
+  WORKERS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value !== "false"),
+  EXPIRATION_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
+  EMAIL_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
+  EMAIL_MAX_ATTEMPTS: z.coerce.number().int().positive().default(3),
+  EMAIL_SIMULATED_FAILURE_RATE: z.coerce.number().min(0).max(1).default(0),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

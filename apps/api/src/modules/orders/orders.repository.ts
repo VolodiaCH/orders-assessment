@@ -284,6 +284,27 @@ export async function markOrderExpired(client: PoolClient, id: string): Promise<
   await client.query(`UPDATE orders SET order_status = 'expired' WHERE id = $1`, [id]);
 }
 
+/**
+ * Locks and returns the ids of `pending_payment` orders past their
+ * `expires_at`, skipping rows already locked by a concurrent worker run so
+ * multiple worker instances cannot double-process (and double-restore stock
+ * for) the same order.
+ */
+export async function findExpiredOrderIdsForUpdate(
+  client: PoolClient,
+  limit: number,
+): Promise<string[]> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT id FROM orders
+     WHERE order_status = 'pending_payment' AND expires_at <= now()
+     ORDER BY expires_at
+     FOR UPDATE SKIP LOCKED
+     LIMIT $1`,
+    [limit],
+  );
+  return rows.map((row) => row.id);
+}
+
 export async function markOrderPaymentFailed(client: PoolClient, id: string): Promise<void> {
   await client.query(`UPDATE orders SET payment_status = 'failed' WHERE id = $1`, [id]);
 }
