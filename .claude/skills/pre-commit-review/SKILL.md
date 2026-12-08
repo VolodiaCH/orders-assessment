@@ -1,6 +1,7 @@
 ---
 name: pre-commit-review
 description: Reviews current Git changes for bugs, domain invariant violations, architectural issues, and production extensibility in the Orders Module. Use before committing changes.
+disable-model-invocation: true
 ---
 
 # Pre-Commit Review
