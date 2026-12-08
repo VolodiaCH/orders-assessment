@@ -12,9 +12,9 @@ export interface CustomerContextValue {
   isSignedIn: boolean;
   signInByEmail: (email: string) => Promise<SignInResult>;
   signOut: () => void;
-  addCoupon: (coupon: DiscountCoupon) => CouponActionResult;
-  toggleCouponExpired: (code: string) => void;
-  removeCoupon: (code: string) => void;
+  addCoupon: (coupon: DiscountCoupon) => Promise<CouponActionResult>;
+  toggleCouponExpired: (code: string) => Promise<CouponActionResult>;
+  removeCoupon: (code: string) => Promise<CouponActionResult>;
 }
 
 export const CustomerContext = createContext<CustomerContextValue | null>(null);

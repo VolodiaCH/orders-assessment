@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Customer, DiscountCoupon } from "@orders/shared";
-import { fetchCustomers } from "../api/customers";
+import {
+  createCustomerCoupon,
+  deleteCustomerCoupon,
+  fetchCustomers,
+  updateCustomerCoupon,
+} from "../api/customers";
 import { validateAndNormalizeCoupon } from "../utils/coupons";
 import {
   CUSTOMER_EMAIL_STORAGE_KEY,
@@ -9,7 +14,7 @@ import {
   removeStorage,
   writeStorage,
 } from "../utils/storage";
-import { CustomerContext } from "./customer-context";
+import { CustomerContext, type CouponActionResult } from "./customer-context";
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Failed to load customers.";
@@ -103,10 +108,10 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addCoupon = useCallback(
-    (coupon: DiscountCoupon) => {
+    async (coupon: DiscountCoupon): Promise<CouponActionResult> => {
       if (!currentCustomer) {
         return {
-          ok: false as const,
+          ok: false,
           error: "Sign in to manage discount coupons.",
         };
       }
@@ -119,52 +124,72 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
         return validation;
       }
 
-      setCurrentCustomer((prev) => {
-        if (!prev) {
-          return prev;
-        }
-        return {
-          ...prev,
-          discountCoupons: [...prev.discountCoupons, validation.coupon],
-        };
-      });
-
-      return { ok: true as const };
+      try {
+        const updatedCustomer = await createCustomerCoupon(currentCustomer.id, {
+          code: validation.coupon.code,
+          discountPercentage: validation.coupon.discountPercentage,
+          category: validation.coupon.category,
+          expired: validation.coupon.expired,
+        });
+        setCurrentCustomer(updatedCustomer);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: toErrorMessage(err) };
+      }
     },
     [currentCustomer],
   );
 
-  const toggleCouponExpired = useCallback((code: string) => {
-    const normalizedCode = code.trim().toUpperCase();
-    setCurrentCustomer((prev) => {
-      if (!prev) {
-        return prev;
+  const toggleCouponExpired = useCallback(
+    async (code: string): Promise<CouponActionResult> => {
+      if (!currentCustomer) {
+        return {
+          ok: false,
+          error: "Sign in to manage discount coupons.",
+        };
       }
-      return {
-        ...prev,
-        discountCoupons: prev.discountCoupons.map((coupon) =>
-          coupon.code.toUpperCase() === normalizedCode
-            ? { ...coupon, expired: !coupon.expired }
-            : coupon,
-        ),
-      };
-    });
-  }, []);
 
-  const removeCoupon = useCallback((code: string) => {
-    const normalizedCode = code.trim().toUpperCase();
-    setCurrentCustomer((prev) => {
-      if (!prev) {
-        return prev;
+      const existing = currentCustomer.discountCoupons.find(
+        (coupon) => coupon.code.toUpperCase() === code.trim().toUpperCase(),
+      );
+      if (!existing) {
+        return { ok: false, error: `Coupon "${code}" was not found.` };
       }
-      return {
-        ...prev,
-        discountCoupons: prev.discountCoupons.filter(
-          (coupon) => coupon.code.toUpperCase() !== normalizedCode,
-        ),
-      };
-    });
-  }, []);
+
+      try {
+        const updatedCustomer = await updateCustomerCoupon(
+          currentCustomer.id,
+          existing.code,
+          !existing.expired,
+        );
+        setCurrentCustomer(updatedCustomer);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: toErrorMessage(err) };
+      }
+    },
+    [currentCustomer],
+  );
+
+  const removeCoupon = useCallback(
+    async (code: string): Promise<CouponActionResult> => {
+      if (!currentCustomer) {
+        return {
+          ok: false,
+          error: "Sign in to manage discount coupons.",
+        };
+      }
+
+      try {
+        const updatedCustomer = await deleteCustomerCoupon(currentCustomer.id, code);
+        setCurrentCustomer(updatedCustomer);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: toErrorMessage(err) };
+      }
+    },
+    [currentCustomer],
+  );
 
   const value = useMemo(
     () => ({

@@ -24,7 +24,10 @@ interface CartViewProps {
   hasMissingPriceLines: boolean;
   hasBlockingStockLines: boolean;
   hasBackorderLines: boolean;
+  orphanedItemCount: number;
   canCreateOrder: boolean;
+  isCreatingOrder: boolean;
+  orderError: string | null;
   onSelectCoupon: (code: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onRemoveItem: (productId: string) => void;
@@ -47,7 +50,10 @@ export function CartView({
   hasMissingPriceLines,
   hasBlockingStockLines,
   hasBackorderLines,
+  orphanedItemCount,
   canCreateOrder,
+  isCreatingOrder,
+  orderError,
   onSelectCoupon,
   onUpdateQuantity,
   onRemoveItem,
@@ -83,6 +89,37 @@ export function CartView({
 
         <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
           Checking current stock and prices…
+        </div>
+      </section>
+    );
+  }
+
+  if (pricedLines.length === 0) {
+    return (
+      <section className="space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-slate-900">Cart</h1>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center">
+          <p className="text-sm text-slate-600">
+            Your cart items are no longer available.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/"
+              className="inline-flex rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Browse products
+            </Link>
+            <button
+              type="button"
+              onClick={onClearCart}
+              className="cursor-pointer rounded border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Clear cart
+            </button>
+          </div>
         </div>
       </section>
     );
@@ -151,6 +188,19 @@ export function CartView({
         </div>
       )}
 
+      {orphanedItemCount > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {orphanedItemCount} item(s) in your cart are no longer available and
+          were excluded from checkout.
+        </div>
+      )}
+
+      {orderError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Could not create order: {orderError}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
           {pricedLines.map((line) => (
@@ -174,6 +224,7 @@ export function CartView({
           selectedCoupon={selectedCoupon}
           pricing={pricing}
           canCreateOrder={canCreateOrder}
+          isCreatingOrder={isCreatingOrder}
           onSelectCoupon={onSelectCoupon}
           onCreateOrder={onCreateOrder}
         />

@@ -13,6 +13,7 @@ interface CartSummaryProps {
   selectedCoupon: DiscountCoupon | null;
   pricing: OrderPricingBreakdown;
   canCreateOrder: boolean;
+  isCreatingOrder: boolean;
   onSelectCoupon: (code: string) => void;
   onCreateOrder: () => void;
 }
@@ -24,6 +25,7 @@ export function CartSummary({
   selectedCoupon,
   pricing,
   canCreateOrder,
+  isCreatingOrder,
   onSelectCoupon,
   onCreateOrder,
 }: CartSummaryProps) {
@@ -99,7 +101,7 @@ export function CartSummary({
           onClick={onCreateOrder}
           className="w-full cursor-pointer rounded bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
         >
-          Create order
+          {isCreatingOrder ? "Creating order…" : "Create order"}
         </button>
       ) : (
         <Link

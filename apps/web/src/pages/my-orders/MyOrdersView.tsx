@@ -6,12 +6,16 @@ interface MyOrdersViewProps {
   orders: Order[];
   customerName: string;
   customerEmail: string;
+  isLoading: boolean;
+  error: string | null;
 }
 
 export function MyOrdersView({
   orders,
   customerName,
   customerEmail,
+  isLoading,
+  error,
 }: MyOrdersViewProps) {
   return (
     <section className="space-y-6">
@@ -19,8 +23,10 @@ export function MyOrdersView({
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">My orders</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Orders for {customerName} ({customerEmail}) · {orders.length}{" "}
-            {orders.length === 1 ? "order" : "orders"}
+            Orders for {customerName} ({customerEmail})
+            {!isLoading && !error
+              ? ` · ${orders.length} ${orders.length === 1 ? "order" : "orders"}`
+              : null}
           </p>
         </div>
 
@@ -32,7 +38,17 @@ export function MyOrdersView({
         </Link>
       </div>
 
-      {orders.length === 0 ? (
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Could not load your orders: {error}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+          Loading your orders…
+        </div>
+      ) : error ? null : orders.length === 0 ? (
         <div className="rounded-lg border border-slate-200 bg-white p-8 text-center">
           <p className="text-sm text-slate-600">
             You haven&apos;t placed any orders yet.

@@ -2,12 +2,14 @@ import type { OrderStatus, PaymentSimulationOutcome } from "@orders/shared";
 
 interface OrderActionsCardProps {
   orderStatus: OrderStatus;
+  isActionPending: boolean;
   onSimulatePayment: (outcome: PaymentSimulationOutcome) => void;
   onRequestRefund: () => void;
 }
 
 export function OrderActionsCard({
   orderStatus,
+  isActionPending,
   onSimulatePayment,
   onRequestRefund,
 }: OrderActionsCardProps) {
@@ -25,15 +27,17 @@ export function OrderActionsCard({
           </p>
           <button
             type="button"
+            disabled={isActionPending}
             onClick={() => onSimulatePayment("success")}
-            className="w-full cursor-pointer rounded bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-800"
+            className="w-full cursor-pointer rounded bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
           >
             Simulate Successful Payment
           </button>
           <button
             type="button"
+            disabled={isActionPending}
             onClick={() => onSimulatePayment("failed")}
-            className="w-full cursor-pointer rounded border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
+            className="w-full cursor-pointer rounded border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
           >
             Simulate Failed Payment
           </button>
@@ -48,8 +52,9 @@ export function OrderActionsCard({
           </p>
           <button
             type="button"
+            disabled={isActionPending}
             onClick={onRequestRefund}
-            className="w-full cursor-pointer rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+            className="w-full cursor-pointer rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
           >
             Request Full Refund
           </button>

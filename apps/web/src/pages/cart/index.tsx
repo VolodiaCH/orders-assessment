@@ -26,6 +26,8 @@ export default function CartPage() {
   const { products, isLoading, error, refetch } = useProducts();
 
   const [selectedCouponCode, setSelectedCouponCode] = useState<string>("");
+  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
 
   useEffect(() => {
     // Re-check stock/prices every time the cart is opened, since this is the
@@ -57,6 +59,8 @@ export default function CartPage() {
     [items, products, currency],
   );
 
+  const orphanedItemCount = items.length - pricedLines.length;
+
   const missingPriceLines = pricedLines.filter(
     (line) => line.unitPriceMinor === null,
   );
@@ -82,26 +86,37 @@ export default function CartPage() {
     isSignedIn &&
     currentCustomer !== null &&
     !isLoading &&
+    !isCreatingOrder &&
     error === null &&
     pricedLines.length > 0 &&
     missingPriceLines.length === 0 &&
     blockingStockLines.length === 0;
 
-  const handleCreateOrder = () => {
+  const handleCreateOrder = async () => {
     if (!canCreateOrder || !currentCustomer) {
       return;
     }
 
-    const newOrder = createOrder({
-      customer: currentCustomer,
+    setIsCreatingOrder(true);
+    setOrderError(null);
+
+    const result = await createOrder({
+      customerEmail: currentCustomer.email,
       items,
-      catalog: products,
-      coupon: selectedCoupon,
+      couponCode: selectedCoupon?.code ?? null,
     });
 
+    setIsCreatingOrder(false);
+
+    if (!result.ok) {
+      setOrderError(result.error);
+      return;
+    }
+
+    await refetch();
     setSelectedCouponCode("");
     clearCart();
-    navigate(`/orders/${newOrder.id}`);
+    navigate(`/orders/${result.order.id}`);
   };
 
   return (
@@ -120,7 +135,10 @@ export default function CartPage() {
       hasMissingPriceLines={missingPriceLines.length > 0}
       hasBlockingStockLines={blockingStockLines.length > 0}
       hasBackorderLines={backorderLines.length > 0}
+      orphanedItemCount={orphanedItemCount}
       canCreateOrder={canCreateOrder}
+      isCreatingOrder={isCreatingOrder}
+      orderError={orderError}
       onSelectCoupon={setSelectedCouponCode}
       onUpdateQuantity={updateQuantity}
       onRemoveItem={removeItem}

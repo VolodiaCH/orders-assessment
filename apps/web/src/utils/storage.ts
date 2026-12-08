@@ -1,36 +1,7 @@
-import type {
-  EmailNotificationStatus,
-  Order,
-  OrderItemInput,
-  OrderItemSnapshot,
-  OrderStatus,
-  PaymentStatus,
-  ProductCategory,
-} from "@orders/shared";
+import type { OrderItemInput } from "@orders/shared";
 
 export const CUSTOMER_EMAIL_STORAGE_KEY = "orders.web.customer-email";
 export const CART_STORAGE_KEY = "orders.web.cart";
-export const ORDERS_STORAGE_KEY = "orders.web.orders";
-
-const VALID_ORDER_STATUSES: readonly OrderStatus[] = [
-  "pending_payment",
-  "paid",
-  "expired",
-  "refunded",
-];
-
-const VALID_PAYMENT_STATUSES: readonly PaymentStatus[] = [
-  "unpaid",
-  "failed",
-  "paid",
-  "refunded",
-];
-
-const VALID_EMAIL_STATUSES: readonly EmailNotificationStatus[] = [
-  "pending",
-  "sent",
-  "failed",
-];
 
 /**
  * Safely reads and JSON-parses a value from localStorage.
@@ -96,10 +67,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isProductCategory(value: unknown): value is ProductCategory {
-  return value === null || value === "furniture" || value === "electronics";
-}
-
 export function isStoredEmail(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -120,93 +87,4 @@ function isCartItem(value: unknown): value is OrderItemInput {
 
 export function isCartItems(value: unknown): value is OrderItemInput[] {
   return Array.isArray(value) && value.every(isCartItem);
-}
-
-function isOrderStatus(value: unknown): value is OrderStatus {
-  return (
-    typeof value === "string" &&
-    VALID_ORDER_STATUSES.includes(value as OrderStatus)
-  );
-}
-
-function isPaymentStatus(value: unknown): value is PaymentStatus {
-  return (
-    typeof value === "string" &&
-    VALID_PAYMENT_STATUSES.includes(value as PaymentStatus)
-  );
-}
-
-function isEmailStatus(value: unknown): value is EmailNotificationStatus {
-  return (
-    typeof value === "string" &&
-    VALID_EMAIL_STATUSES.includes(value as EmailNotificationStatus)
-  );
-}
-
-function isValidTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isOrderItemSnapshot(value: unknown): value is OrderItemSnapshot {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  return (
-    typeof value.productId === "string" &&
-    value.productId.length > 0 &&
-    typeof value.productName === "string" &&
-    isProductCategory(value.category) &&
-    typeof value.quantity === "number" &&
-    Number.isInteger(value.quantity) &&
-    value.quantity > 0 &&
-    typeof value.unitPriceMinor === "number" &&
-    Number.isInteger(value.unitPriceMinor) &&
-    typeof value.lineSubtotalMinor === "number" &&
-    Number.isInteger(value.lineSubtotalMinor) &&
-    (value.outOfStockWarning === undefined ||
-      typeof value.outOfStockWarning === "boolean")
-  );
-}
-
-function isOrderPricing(value: unknown): boolean {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  return (
-    (value.currency === "GBP" || value.currency === "EUR") &&
-    (value.deliveryCountry === "GB" || value.deliveryCountry === "IE") &&
-    typeof value.subtotalMinor === "number" &&
-    typeof value.discountMinor === "number" &&
-    typeof value.taxableAmountMinor === "number" &&
-    typeof value.vatRatePercentage === "number" &&
-    typeof value.vatMinor === "number" &&
-    typeof value.totalMinor === "number"
-  );
-}
-
-export function isOrder(value: unknown): value is Order {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  return (
-    typeof value.id === "string" &&
-    typeof value.customerId === "string" &&
-    typeof value.customerEmail === "string" &&
-    typeof value.customerName === "string" &&
-    isOrderStatus(value.orderStatus) &&
-    isPaymentStatus(value.paymentStatus) &&
-    (value.emailStatus === undefined || isEmailStatus(value.emailStatus)) &&
-    isValidTimestamp(value.createdAt) &&
-    isValidTimestamp(value.expiresAt) &&
-    Array.isArray(value.items) &&
-    value.items.every(isOrderItemSnapshot) &&
-    isOrderPricing(value.pricing)
-  );
-}
-
-export function isOrders(value: unknown): value is Order[] {
-  return Array.isArray(value) && value.every(isOrder);
 }

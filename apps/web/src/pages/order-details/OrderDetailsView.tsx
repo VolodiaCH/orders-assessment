@@ -20,6 +20,7 @@ export interface OrderActionFeedback {
 interface OrderDetailsViewProps {
   state: OrderDetailsPageState;
   feedback: OrderActionFeedback | null;
+  isActionPending: boolean;
   onSimulatePayment: (outcome: PaymentSimulationOutcome) => void;
   onRequestRefund: () => void;
 }
@@ -33,6 +34,7 @@ const FEEDBACK_STYLES: Record<OrderActionFeedback["kind"], string> = {
 export function OrderDetailsView({
   state,
   feedback,
+  isActionPending,
   onSimulatePayment,
   onRequestRefund,
 }: OrderDetailsViewProps) {
@@ -130,6 +132,7 @@ export function OrderDetailsView({
 
           <OrderActionsCard
             orderStatus={order.orderStatus}
+            isActionPending={isActionPending}
             onSimulatePayment={onSimulatePayment}
             onRequestRefund={onRequestRefund}
           />

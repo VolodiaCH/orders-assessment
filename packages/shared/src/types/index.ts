@@ -86,6 +86,17 @@ export interface CreateOrderRequest {
   couponCode?: string;
 }
 
+export interface CreateCouponRequest {
+  code: string;
+  discountPercentage: number;
+  category: ProductCategory;
+  expired: boolean;
+}
+
+export interface UpdateCouponRequest {
+  expired: boolean;
+}
+
 export type PaymentSimulationOutcome = "success" | "failed";
 
 export interface SimulatePaymentRequest {
@@ -111,6 +122,8 @@ export type ApiErrorCode =
   | "ORDER_NOT_FOUND"
   | "ORDER_EXPIRED"
   | "INVALID_ORDER_STATE"
+  | "COUPON_CONFLICT"
+  | "COUPON_NOT_FOUND"
   | "INTERNAL_ERROR";
 
 export interface ApiErrorBody {

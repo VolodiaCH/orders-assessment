@@ -1,18 +1,10 @@
 import { createContext } from "react";
-import type {
-  Customer,
-  DiscountCoupon,
-  Order,
-  OrderItemInput,
-  PaymentSimulationOutcome,
-  Product,
-} from "@orders/shared";
+import type { Order, OrderItemInput, PaymentSimulationOutcome } from "@orders/shared";
 
 export interface CreateOrderInput {
-  customer: Customer;
+  customerEmail: string;
   items: readonly OrderItemInput[];
-  catalog: readonly Product[];
-  coupon?: DiscountCoupon | null;
+  couponCode?: string | null;
 }
 
 export type OrderActionResult =
@@ -20,15 +12,14 @@ export type OrderActionResult =
   | { ok: false; error: string };
 
 export interface OrdersContextValue {
-  orders: Order[];
-  createOrder: (input: CreateOrderInput) => Order;
-  getOrdersByCustomerEmail: (email: string) => Order[];
-  getOrderById: (orderId: string) => Order | undefined;
+  createOrder: (input: CreateOrderInput) => Promise<OrderActionResult>;
+  fetchOrdersByCustomerEmail: (email: string) => Promise<Order[]>;
+  fetchOrderById: (orderId: string) => Promise<Order | null>;
   simulatePayment: (
     orderId: string,
     outcome: PaymentSimulationOutcome,
-  ) => OrderActionResult;
-  requestRefund: (orderId: string) => OrderActionResult;
+  ) => Promise<OrderActionResult>;
+  requestRefund: (orderId: string) => Promise<OrderActionResult>;
 }
 
 export const OrdersContext = createContext<OrdersContextValue | null>(null);

@@ -22,6 +22,8 @@ export default function ProfilePage() {
   const [category, setCategory] = useState<CouponCategoryOption>("all");
   const [expired, setExpired] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingCode, setPendingCode] = useState<string | null>(null);
 
   if (!isSignedIn || !currentCustomer) {
     return <Navigate to="/sign-in" replace />;
@@ -41,7 +43,7 @@ export default function ProfilePage() {
     }
   };
 
-  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const trimmedDiscount = discountPercentage.trim();
@@ -53,12 +55,14 @@ export default function ProfilePage() {
       return;
     }
 
-    const result = addCoupon({
+    setIsSubmitting(true);
+    const result = await addCoupon({
       code,
       discountPercentage: parsedDiscount,
       category: toProductCategory(category),
       expired,
     });
+    setIsSubmitting(false);
 
     if (!result.ok) {
       setFormError(result.error);
@@ -72,6 +76,18 @@ export default function ProfilePage() {
     setFormError(null);
   };
 
+  const handleToggleCouponExpired = async (couponCode: string) => {
+    setPendingCode(couponCode);
+    await toggleCouponExpired(couponCode);
+    setPendingCode(null);
+  };
+
+  const handleRemoveCoupon = async (couponCode: string) => {
+    setPendingCode(couponCode);
+    await removeCoupon(couponCode);
+    setPendingCode(null);
+  };
+
   return (
     <ProfileView
       customer={currentCustomer}
@@ -80,13 +96,15 @@ export default function ProfilePage() {
       category={category}
       expired={expired}
       formError={formError}
+      isSubmitting={isSubmitting}
+      pendingCode={pendingCode}
       onCodeChange={handleCodeChange}
       onDiscountPercentageChange={handleDiscountPercentageChange}
       onCategoryChange={setCategory}
       onExpiredChange={setExpired}
       onSubmit={handleSubmit}
-      onToggleCouponExpired={toggleCouponExpired}
-      onRemoveCoupon={removeCoupon}
+      onToggleCouponExpired={handleToggleCouponExpired}
+      onRemoveCoupon={handleRemoveCoupon}
     />
   );
 }

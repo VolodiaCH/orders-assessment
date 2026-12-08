@@ -3,12 +3,14 @@ import { formatProductCategory } from "../../utils/format";
 
 interface CouponListItemProps {
   coupon: DiscountCoupon;
+  isPending: boolean;
   onToggleExpired: (code: string) => void;
   onRemove: (code: string) => void;
 }
 
 export function CouponListItem({
   coupon,
+  isPending,
   onToggleExpired,
   onRemove,
 }: CouponListItemProps) {
@@ -40,15 +42,17 @@ export function CouponListItem({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
+          disabled={isPending}
           onClick={() => onToggleExpired(coupon.code)}
-          className="cursor-pointer rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          className="cursor-pointer rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
         >
           {coupon.expired ? "Mark active" : "Mark expired"}
         </button>
         <button
           type="button"
+          disabled={isPending}
           onClick={() => onRemove(coupon.code)}
-          className="cursor-pointer rounded border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+          className="cursor-pointer rounded border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-red-300"
         >
           Remove
         </button>

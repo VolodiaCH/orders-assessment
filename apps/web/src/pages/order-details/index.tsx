@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import type {
   Customer,
@@ -13,20 +13,24 @@ import {
   type OrderDetailsPageState,
 } from "./OrderDetailsView";
 
-interface ScopedFeedback extends OrderActionFeedback {
-  orderId: string;
+function toErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Failed to load order.";
 }
 
 function resolveOrderDetailsState({
   isSignedIn,
   currentCustomer,
   orderId,
-  getOrderById,
+  isLoading,
+  loadError,
+  order,
 }: {
   isSignedIn: boolean;
   currentCustomer: Customer | null;
   orderId: string | undefined;
-  getOrderById: (id: string) => Order | undefined;
+  isLoading: boolean;
+  loadError: string | null;
+  order: Order | null;
 }): OrderDetailsPageState {
   if (!isSignedIn || !currentCustomer) {
     return { status: "unauthorized" };
@@ -36,13 +40,19 @@ function resolveOrderDetailsState({
     return { status: "not_found" };
   }
 
-  const order = getOrderById(orderId);
+  if (isLoading) {
+    return { status: "loading" };
+  }
+
+  if (loadError) {
+    return { status: "not_found", orderId };
+  }
+
   if (!order) {
     return { status: "not_found", orderId };
   }
 
   const isOwner =
-    order.customerId === currentCustomer.id &&
     order.customerEmail.toLowerCase() === currentCustomer.email.toLowerCase();
 
   if (!isOwner) {
@@ -55,35 +65,72 @@ function resolveOrderDetailsState({
 export default function OrderDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const { currentCustomer, isSignedIn } = useCustomer();
-  const { getOrderById, simulatePayment, requestRefund } = useOrders();
-  const [feedback, setFeedback] = useState<ScopedFeedback | null>(null);
+  const { fetchOrderById, simulatePayment, requestRefund } = useOrders();
+
+  const [order, setOrder] = useState<Order | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isActionPending, setIsActionPending] = useState(false);
+  const [feedback, setFeedback] = useState<OrderActionFeedback | null>(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadOrder(orderId: string) {
+      setIsLoading(true);
+      setFeedback(null);
+      try {
+        const loadedOrder = await fetchOrderById(orderId);
+        if (!isActive) {
+          return;
+        }
+        setOrder(loadedOrder);
+        setLoadError(null);
+      } catch (err) {
+        if (isActive) {
+          setLoadError(toErrorMessage(err));
+        }
+      } finally {
+        if (isActive) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    if (id) {
+      void loadOrder(id);
+    }
+
+    return () => {
+      isActive = false;
+    };
+  }, [id, fetchOrderById]);
 
   const pageState = resolveOrderDetailsState({
     isSignedIn,
     currentCustomer,
     orderId: id,
-    getOrderById,
+    isLoading,
+    loadError,
+    order,
   });
 
-  const handleSimulatePayment = (outcome: PaymentSimulationOutcome) => {
-    if (pageState.status !== "ready") {
+  const handleSimulatePayment = async (outcome: PaymentSimulationOutcome) => {
+    if (pageState.status !== "ready" || isActionPending) {
       return;
     }
 
-    const { order } = pageState;
-    const result = simulatePayment(order.id, outcome);
+    setIsActionPending(true);
+    const result = await simulatePayment(pageState.order.id, outcome);
+    setIsActionPending(false);
 
     if (!result.ok) {
-      setFeedback({
-        orderId: order.id,
-        kind: "error",
-        message: result.error,
-      });
+      setFeedback({ kind: "error", message: result.error });
       return;
     }
 
+    setOrder(result.order);
     setFeedback({
-      orderId: order.id,
       kind: outcome === "success" ? "success" : "warning",
       message:
         outcome === "success"
@@ -92,39 +139,32 @@ export default function OrderDetailsPage() {
     });
   };
 
-  const handleRequestRefund = () => {
-    if (pageState.status !== "ready") {
+  const handleRequestRefund = async () => {
+    if (pageState.status !== "ready" || isActionPending) {
       return;
     }
 
-    const { order } = pageState;
-    const result = requestRefund(order.id);
+    setIsActionPending(true);
+    const result = await requestRefund(pageState.order.id);
+    setIsActionPending(false);
 
     if (!result.ok) {
-      setFeedback({
-        orderId: order.id,
-        kind: "error",
-        message: result.error,
-      });
+      setFeedback({ kind: "error", message: result.error });
       return;
     }
 
+    setOrder(result.order);
     setFeedback({
-      orderId: order.id,
       kind: "success",
       message: "Full refund processed. Order status is now refunded.",
     });
   };
 
-  const activeFeedback =
-    feedback && id && feedback.orderId === id
-      ? { kind: feedback.kind, message: feedback.message }
-      : null;
-
   return (
     <OrderDetailsView
       state={pageState}
-      feedback={activeFeedback}
+      feedback={feedback}
+      isActionPending={isActionPending}
       onSimulatePayment={handleSimulatePayment}
       onRequestRefund={handleRequestRefund}
     />

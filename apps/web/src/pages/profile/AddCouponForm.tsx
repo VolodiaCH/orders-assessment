@@ -13,6 +13,7 @@ interface AddCouponFormProps {
   category: CouponCategoryOption;
   expired: boolean;
   formError: string | null;
+  isSubmitting: boolean;
   onCodeChange: (value: string) => void;
   onDiscountPercentageChange: (value: string) => void;
   onCategoryChange: (value: CouponCategoryOption) => void;
@@ -26,6 +27,7 @@ export function AddCouponForm({
   category,
   expired,
   formError,
+  isSubmitting,
   onCodeChange,
   onDiscountPercentageChange,
   onCategoryChange,
@@ -114,9 +116,10 @@ export function AddCouponForm({
 
         <button
           type="submit"
-          className="cursor-pointer rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          disabled={isSubmitting}
+          className="cursor-pointer rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
-          Add coupon
+          {isSubmitting ? "Adding…" : "Add coupon"}
         </button>
       </div>
 

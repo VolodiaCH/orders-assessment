@@ -1,164 +1,75 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Order, PaymentSimulationOutcome } from "@orders/shared";
+import { useMemo, type ReactNode } from "react";
+import { ApiRequestError } from "../api/client";
 import {
-  applyPaymentTransition,
-  applyRefundTransition,
-  buildNewOrderSnapshot,
-  expireOrderIfNeeded,
-} from "../utils/order-transitions";
-import {
-  ORDERS_STORAGE_KEY,
-  isOrders,
-  readStorage,
-  writeStorage,
-} from "../utils/storage";
+  createOrder as createOrderRequest,
+  fetchOrderById as fetchOrderByIdRequest,
+  fetchOrders,
+  payOrder,
+  refundOrder as refundOrderRequest,
+} from "../api/orders";
 import {
   OrdersContext,
   type CreateOrderInput,
   type OrderActionResult,
 } from "./orders-context";
 
+function toErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Something went wrong.";
+}
+
 export function OrdersProvider({ children }: { children: ReactNode }) {
-  const [orders, setOrders] = useState<Order[]>(() => {
-    const nowMs = Date.now();
-    return readStorage<Order[]>(ORDERS_STORAGE_KEY, [], isOrders).map((order) =>
-      expireOrderIfNeeded(order, nowMs),
-    );
-  });
-
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-
-  useEffect(() => {
-    writeStorage(ORDERS_STORAGE_KEY, orders);
-  }, [orders]);
-
-  useEffect(() => {
-    const pendingExpirations = orders
-      .filter((order) => order.orderStatus === "pending_payment")
-      .map((order) => new Date(order.expiresAt).getTime())
-      .filter((ms) => Number.isFinite(ms));
-
-    if (pendingExpirations.length === 0) {
-      return;
-    }
-
-    const nextExpirationMs = Math.min(...pendingExpirations);
-    const delayMs = Math.max(0, nextExpirationMs - Date.now());
-
-    const timerId = window.setTimeout(() => {
-      const currentNowMs = Date.now();
-      setNowMs(currentNowMs);
-      setOrders((prev) =>
-        prev.map((order) => expireOrderIfNeeded(order, currentNowMs)),
-      );
-    }, delayMs);
-
-    return () => window.clearTimeout(timerId);
-  }, [orders]);
-
   const value = useMemo(() => {
-    const normalizedOrders = orders.map((order) =>
-      expireOrderIfNeeded(order, nowMs),
-    );
-
-    const createOrder = ({
-      customer,
-      items,
-      catalog,
-      coupon = null,
-    }: CreateOrderInput): Order => {
-      const newOrder = buildNewOrderSnapshot({
-        customer,
-        items,
-        catalog,
-        coupon,
-      });
-
-      setOrders((prev) => [newOrder, ...prev]);
-      return newOrder;
+    const createOrder = async (input: CreateOrderInput): Promise<OrderActionResult> => {
+      try {
+        const order = await createOrderRequest(input);
+        return { ok: true, order };
+      } catch (err) {
+        return { ok: false, error: toErrorMessage(err) };
+      }
     };
 
-    const getOrdersByCustomerEmail = (email: string): Order[] => {
-      const normalizedEmail = email.trim().toLowerCase();
-      return normalizedOrders.filter(
-        (order) => order.customerEmail.toLowerCase() === normalizedEmail,
-      );
+    const fetchOrdersByCustomerEmail = (email: string) => fetchOrders({ customerEmail: email });
+
+    const fetchOrderById = async (orderId: string) => {
+      try {
+        return await fetchOrderByIdRequest(orderId);
+      } catch (err) {
+        if (err instanceof ApiRequestError && err.code === "ORDER_NOT_FOUND") {
+          return null;
+        }
+        throw err;
+      }
     };
 
-    const getOrderById = (orderId: string): Order | undefined =>
-      normalizedOrders.find((order) => order.id === orderId);
-
-    const simulatePayment = (
+    const simulatePayment = async (
       orderId: string,
-      outcome: PaymentSimulationOutcome,
-    ): OrderActionResult => {
-      const actionNowMs = Date.now();
-      const rawTarget = orders.find((order) => order.id === orderId);
-      if (!rawTarget) {
-        return { ok: false, error: "Order not found." };
+      outcome: Parameters<typeof payOrder>[1],
+    ): Promise<OrderActionResult> => {
+      try {
+        const order = await payOrder(orderId, outcome);
+        return { ok: true, order };
+      } catch (err) {
+        return { ok: false, error: toErrorMessage(err) };
       }
-
-      if (rawTarget.orderStatus !== "pending_payment") {
-        return {
-          ok: false,
-          error: `Cannot process payment for an order with status "${rawTarget.orderStatus}".`,
-        };
-      }
-
-      const transitioned = applyPaymentTransition(
-        rawTarget,
-        outcome,
-        actionNowMs,
-      );
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === orderId
-            ? applyPaymentTransition(order, outcome, actionNowMs)
-            : order,
-        ),
-      );
-
-      if (transitioned.orderStatus === "expired") {
-        return {
-          ok: false,
-          error: "Order has expired and can no longer be paid.",
-        };
-      }
-
-      return { ok: true, order: transitioned };
     };
 
-    const requestRefund = (orderId: string): OrderActionResult => {
-      const target = normalizedOrders.find((order) => order.id === orderId);
-      if (!target) {
-        return { ok: false, error: "Order not found." };
+    const requestRefund = async (orderId: string): Promise<OrderActionResult> => {
+      try {
+        const order = await refundOrderRequest(orderId);
+        return { ok: true, order };
+      } catch (err) {
+        return { ok: false, error: toErrorMessage(err) };
       }
-
-      if (target.orderStatus !== "paid" || target.paymentStatus !== "paid") {
-        return {
-          ok: false,
-          error: "Only paid orders can be refunded.",
-        };
-      }
-
-      const refundedOrder = applyRefundTransition(target);
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === orderId ? applyRefundTransition(order) : order,
-        ),
-      );
-      return { ok: true, order: refundedOrder };
     };
 
     return {
-      orders: normalizedOrders,
       createOrder,
-      getOrdersByCustomerEmail,
-      getOrderById,
+      fetchOrdersByCustomerEmail,
+      fetchOrderById,
       simulatePayment,
       requestRefund,
     };
-  }, [orders, nowMs]);
+  }, []);
 
   return (
     <OrdersContext.Provider value={value}>{children}</OrdersContext.Provider>

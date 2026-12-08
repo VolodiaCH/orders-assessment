@@ -13,6 +13,8 @@ interface ProfileViewProps {
   category: CouponCategoryOption;
   expired: boolean;
   formError: string | null;
+  isSubmitting: boolean;
+  pendingCode: string | null;
   onCodeChange: (value: string) => void;
   onDiscountPercentageChange: (value: string) => void;
   onCategoryChange: (value: CouponCategoryOption) => void;
@@ -29,6 +31,8 @@ export function ProfileView({
   category,
   expired,
   formError,
+  isSubmitting,
+  pendingCode,
   onCodeChange,
   onDiscountPercentageChange,
   onCategoryChange,
@@ -55,8 +59,7 @@ export function ProfileView({
               Discount coupons
             </h2>
             <p className="mt-0.5 text-sm text-slate-600">
-              Active coupons appear at checkout. Changes are saved locally in
-              your browser.
+              Active coupons appear at checkout.
             </p>
           </div>
           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
@@ -75,6 +78,7 @@ export function ProfileView({
               <CouponListItem
                 key={coupon.code}
                 coupon={coupon}
+                isPending={pendingCode === coupon.code}
                 onToggleExpired={onToggleCouponExpired}
                 onRemove={onRemoveCoupon}
               />
@@ -88,6 +92,7 @@ export function ProfileView({
           category={category}
           expired={expired}
           formError={formError}
+          isSubmitting={isSubmitting}
           onCodeChange={onCodeChange}
           onDiscountPercentageChange={onDiscountPercentageChange}
           onCategoryChange={onCategoryChange}
