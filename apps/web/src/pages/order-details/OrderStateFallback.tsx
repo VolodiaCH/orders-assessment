@@ -6,6 +6,7 @@ export type OrderDetailsPageState =
   | { status: "unauthorized" }
   | { status: "not_found"; orderId?: string }
   | { status: "forbidden"; orderId: string }
+  | { status: "error"; message: string }
   | { status: "ready"; order: Order };
 
 type FallbackState = Exclude<OrderDetailsPageState, { status: "ready" }>;
@@ -58,6 +59,31 @@ export function OrderStateFallback({ state }: { state: FallbackState }) {
             ? `No order was found with ID "${state.orderId}".`
             : "No order ID was specified."}
         </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            to="/my-orders"
+            className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            Back to my orders
+          </Link>
+          <Link
+            to="/"
+            className="rounded border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Browse products
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
+  if (state.status === "error") {
+    return (
+      <section className="rounded-lg border border-red-200 bg-white p-6 shadow-2xs">
+        <h1 className="text-xl font-semibold text-slate-900">
+          Could not load order
+        </h1>
+        <p className="mt-2 text-sm text-slate-600">{state.message}</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link
             to="/my-orders"

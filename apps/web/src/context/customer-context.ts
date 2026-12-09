@@ -1,8 +1,9 @@
 import { createContext } from "react";
 import type { Customer, DiscountCoupon } from "@orders/shared";
+import type { ActionResult } from "../utils/result";
 
-export type CouponActionResult = { ok: true } | { ok: false; error: string };
-export type SignInResult = { ok: true } | { ok: false; error: string };
+export type CouponActionResult = ActionResult;
+export type SignInResult = ActionResult;
 
 export interface CustomerContextValue {
   customers: Customer[];

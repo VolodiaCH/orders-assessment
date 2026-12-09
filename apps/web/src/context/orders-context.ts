@@ -1,15 +1,11 @@
 import { createContext } from "react";
-import type { Order, OrderItemInput, PaymentSimulationOutcome } from "@orders/shared";
+import type { Order, PaymentSimulationOutcome } from "@orders/shared";
+import type { CreateOrderRequestInput } from "../api/orders";
+import type { ActionResult } from "../utils/result";
 
-export interface CreateOrderInput {
-  customerEmail: string;
-  items: readonly OrderItemInput[];
-  couponCode?: string | null;
-}
+export type CreateOrderInput = CreateOrderRequestInput;
 
-export type OrderActionResult =
-  | { ok: true; order: Order }
-  | { ok: false; error: string };
+export type OrderActionResult = ActionResult<{ order: Order }>;
 
 export interface OrdersContextValue {
   createOrder: (input: CreateOrderInput) => Promise<OrderActionResult>;

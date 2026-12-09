@@ -7,15 +7,12 @@ import {
   payOrder,
   refundOrder as refundOrderRequest,
 } from "../api/orders";
+import { toErrorMessage } from "../utils/errors";
 import {
   OrdersContext,
   type CreateOrderInput,
   type OrderActionResult,
 } from "./orders-context";
-
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong.";
-}
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => {
@@ -24,7 +21,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         const order = await createOrderRequest(input);
         return { ok: true, order };
       } catch (err) {
-        return { ok: false, error: toErrorMessage(err) };
+        return { ok: false, error: toErrorMessage(err, "Something went wrong.") };
       }
     };
 
@@ -49,7 +46,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         const order = await payOrder(orderId, outcome);
         return { ok: true, order };
       } catch (err) {
-        return { ok: false, error: toErrorMessage(err) };
+        return { ok: false, error: toErrorMessage(err, "Something went wrong.") };
       }
     };
 
@@ -58,7 +55,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
         const order = await refundOrderRequest(orderId);
         return { ok: true, order };
       } catch (err) {
-        return { ok: false, error: toErrorMessage(err) };
+        return { ok: false, error: toErrorMessage(err, "Something went wrong.") };
       }
     };
 

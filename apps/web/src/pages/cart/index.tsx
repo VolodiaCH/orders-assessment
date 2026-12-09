@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  buildPricedCartLines,
   calculateOrderPricing,
   getProductStockStatus,
   type DeliveryCountry,
@@ -11,7 +12,6 @@ import { useCart } from "../../hooks/use-cart";
 import { useCustomer } from "../../hooks/use-customer";
 import { useOrders } from "../../hooks/use-orders";
 import { useProducts } from "../../hooks/use-products";
-import { buildPricedCartLines } from "../../utils/cart-lines";
 import {
   DEFAULT_DELIVERY_COUNTRY,
   DEFAULT_ORDER_CURRENCY,

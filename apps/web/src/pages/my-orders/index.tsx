@@ -3,11 +3,8 @@ import { Navigate } from "react-router-dom";
 import type { Order } from "@orders/shared";
 import { useCustomer } from "../../hooks/use-customer";
 import { useOrders } from "../../hooks/use-orders";
+import { toErrorMessage } from "../../utils/errors";
 import { MyOrdersView } from "./MyOrdersView";
-
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Failed to load orders.";
-}
 
 export default function MyOrdersPage() {
   const { currentCustomer, isSignedIn } = useCustomer();
@@ -37,7 +34,7 @@ export default function MyOrdersPage() {
         setError(null);
       } catch (err) {
         if (isActive) {
-          setError(toErrorMessage(err));
+          setError(toErrorMessage(err, "Failed to load orders."));
         }
       } finally {
         if (isActive) {

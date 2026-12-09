@@ -1,8 +1,7 @@
 import type { DiscountCoupon } from "@orders/shared";
+import type { ActionResult } from "./result";
 
-export type CouponValidationResult =
-  | { ok: true; coupon: DiscountCoupon }
-  | { ok: false; error: string };
+export type CouponValidationResult = ActionResult<{ coupon: DiscountCoupon }>;
 
 /**
  * Validates and normalizes a new coupon against existing customer coupons.

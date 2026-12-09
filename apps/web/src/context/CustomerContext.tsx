@@ -7,6 +7,7 @@ import {
   updateCustomerCoupon,
 } from "../api/customers";
 import { validateAndNormalizeCoupon } from "../utils/coupons";
+import { toErrorMessage } from "../utils/errors";
 import {
   CUSTOMER_EMAIL_STORAGE_KEY,
   isStoredEmail,
@@ -15,10 +16,6 @@ import {
   writeStorage,
 } from "../utils/storage";
 import { CustomerContext, type CouponActionResult } from "./customer-context";
-
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Failed to load customers.";
-}
 
 function findCustomerByEmail(
   customers: readonly Customer[],
@@ -66,7 +63,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       })
       .catch((err: unknown) => {
         if (isActive) {
-          setCustomersError(toErrorMessage(err));
+          setCustomersError(toErrorMessage(err, "Failed to load customers."));
         }
       })
       .finally(() => {
@@ -98,7 +95,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       writeStorage(CUSTOMER_EMAIL_STORAGE_KEY, found.email);
       return { ok: true as const };
     } catch (err) {
-      return { ok: false as const, error: toErrorMessage(err) };
+      return { ok: false as const, error: toErrorMessage(err, "Sign-in failed.") };
     }
   }, []);
 
@@ -134,7 +131,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
         setCurrentCustomer(updatedCustomer);
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: toErrorMessage(err) };
+        return { ok: false, error: toErrorMessage(err, "Failed to add coupon.") };
       }
     },
     [currentCustomer],
@@ -165,7 +162,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
         setCurrentCustomer(updatedCustomer);
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: toErrorMessage(err) };
+        return { ok: false, error: toErrorMessage(err, "Failed to update coupon.") };
       }
     },
     [currentCustomer],
@@ -185,7 +182,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
         setCurrentCustomer(updatedCustomer);
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: toErrorMessage(err) };
+        return { ok: false, error: toErrorMessage(err, "Failed to remove coupon.") };
       }
     },
     [currentCustomer],

@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Product } from "@orders/shared";
 import { fetchProducts } from "../api/products";
+import { toErrorMessage } from "../utils/errors";
 import { ProductsContext } from "./products-context";
-
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Failed to load products.";
-}
 
 export function ProductsProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
@@ -25,7 +22,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
       })
       .catch((err: unknown) => {
         if (isActive) {
-          setError(toErrorMessage(err));
+          setError(toErrorMessage(err, "Failed to load products."));
         }
       })
       .finally(() => {
@@ -46,7 +43,7 @@ export function ProductsProvider({ children }: { children: ReactNode }) {
       setProducts(freshProducts);
       setError(null);
     } catch (err) {
-      setError(toErrorMessage(err));
+      setError(toErrorMessage(err, "Failed to load products."));
     } finally {
       setIsLoading(false);
     }

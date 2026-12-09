@@ -5,23 +5,22 @@ import type {
   Order,
   PaymentSimulationOutcome,
 } from "@orders/shared";
+import { ApiRequestError } from "../../api/client";
 import { useCustomer } from "../../hooks/use-customer";
 import { useOrders } from "../../hooks/use-orders";
+import { toErrorMessage } from "../../utils/errors";
 import {
   OrderDetailsView,
   type OrderActionFeedback,
   type OrderDetailsPageState,
 } from "./OrderDetailsView";
 
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Failed to load order.";
-}
-
 function resolveOrderDetailsState({
   isSignedIn,
   currentCustomer,
   orderId,
   isLoading,
+  isOrderNotFound,
   loadError,
   order,
 }: {
@@ -29,6 +28,7 @@ function resolveOrderDetailsState({
   currentCustomer: Customer | null;
   orderId: string | undefined;
   isLoading: boolean;
+  isOrderNotFound: boolean;
   loadError: string | null;
   order: Order | null;
 }): OrderDetailsPageState {
@@ -44,8 +44,12 @@ function resolveOrderDetailsState({
     return { status: "loading" };
   }
 
-  if (loadError) {
+  if (isOrderNotFound) {
     return { status: "not_found", orderId };
+  }
+
+  if (loadError) {
+    return { status: "error", message: loadError };
   }
 
   if (!order) {
@@ -70,6 +74,7 @@ export default function OrderDetailsPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isOrderNotFound, setIsOrderNotFound] = useState(false);
   const [isActionPending, setIsActionPending] = useState(false);
   const [feedback, setFeedback] = useState<OrderActionFeedback | null>(null);
 
@@ -86,9 +91,16 @@ export default function OrderDetailsPage() {
         }
         setOrder(loadedOrder);
         setLoadError(null);
+        setIsOrderNotFound(false);
       } catch (err) {
         if (isActive) {
-          setLoadError(toErrorMessage(err));
+          if (err instanceof ApiRequestError && err.code === "ORDER_NOT_FOUND") {
+            setLoadError(null);
+            setIsOrderNotFound(true);
+          } else {
+            setLoadError(toErrorMessage(err, "Failed to load order."));
+            setIsOrderNotFound(false);
+          }
         }
       } finally {
         if (isActive) {
@@ -111,6 +123,7 @@ export default function OrderDetailsPage() {
     currentCustomer,
     orderId: id,
     isLoading,
+    isOrderNotFound,
     loadError,
     order,
   });
