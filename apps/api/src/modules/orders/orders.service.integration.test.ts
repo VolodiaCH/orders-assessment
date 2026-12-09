@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getPool } from "../../db/pool";
 import { ApiError } from "../../lib/api-error";
 import { getProductStockById, resetDatabase, seedCustomer, seedProduct } from "../../test-support/db";
-import { createOrder, refundOrder, simulateOrderPayment } from "./orders.service";
+import {
+  createOrder,
+  getOrderById,
+  listOrdersByFilter,
+  refundOrder,
+  simulateOrderPayment,
+} from "./orders.service";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -198,5 +204,108 @@ describe("refundOrder", () => {
       statusCode: 409,
       code: "INVALID_ORDER_STATE",
     });
+  });
+});
+
+describe("simulateOrderPayment - failed then successful payment", () => {
+  it("keeps the order pending with no email after a failed attempt, then pays and enqueues an email on retry", async () => {
+    const customer = await seedCustomer(getPool());
+    const product = await seedProduct(getPool());
+    const created = await createOrder({
+      customerEmail: customer.email,
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+
+    const failed = await simulateOrderPayment(created.id, { outcome: "failed" });
+    expect(failed.orderStatus).toBe("pending_payment");
+    expect(failed.paymentStatus).toBe("failed");
+
+    const { rows: afterFailureRows } = await getPool().query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM email_notifications WHERE order_id = $1`,
+      [created.id],
+    );
+    expect(afterFailureRows[0].count).toBe(0);
+
+    const paid = await simulateOrderPayment(created.id, { outcome: "success" });
+    expect(paid.orderStatus).toBe("paid");
+    expect(paid.paymentStatus).toBe("paid");
+    expect(paid.emailStatus).toBe("pending");
+  });
+});
+
+describe("createOrder - coupon category matching", () => {
+  it("does not apply a coupon whose category does not match any ordered item", async () => {
+    const customer = await seedCustomer(getPool(), {
+      discountCoupons: [{ code: "ELEC10", expired: false, discountPercentage: 10, category: "electronics" }],
+    });
+    const product = await seedProduct(getPool(), { category: "furniture", gbpMinor: 5000, inStock: 10 });
+
+    const order = await createOrder({
+      customerEmail: customer.email,
+      items: [{ productId: product.id, quantity: 1 }],
+      couponCode: "ELEC10",
+    });
+
+    expect(order.pricing.discountMinor).toBe(0);
+    expect(order.appliedCouponCode).toBeNull();
+  });
+});
+
+describe("createOrder - pricing snapshot immutability", () => {
+  it("does not reflect a later product price change in an already-created order", async () => {
+    const customer = await seedCustomer(getPool());
+    const product = await seedProduct(getPool(), { gbpMinor: 2000, inStock: 10 });
+
+    const order = await createOrder({
+      customerEmail: customer.email,
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+
+    await getPool().query(`UPDATE products SET price_gbp_minor = $2 WHERE id = $1`, [product.id, 9999]);
+
+    const reloaded = await getOrderById(order.id);
+    expect(reloaded.pricing.subtotalMinor).toBe(order.pricing.subtotalMinor);
+    expect(reloaded.pricing.vatMinor).toBe(order.pricing.vatMinor);
+    expect(reloaded.pricing.totalMinor).toBe(order.pricing.totalMinor);
+  });
+});
+
+describe("createOrder - unsupported currency", () => {
+  it("rejects an order when the product has no price in the customer's order currency, leaving stock untouched", async () => {
+    const customer = await seedCustomer(getPool(), { deliveryCountry: "IE", orderCurrency: "EUR" });
+    const product = await seedProduct(getPool(), { inStock: 10 });
+    await getPool().query(`UPDATE products SET price_eur_minor = NULL WHERE id = $1`, [product.id]);
+
+    await expect(
+      createOrder({ customerEmail: customer.email, items: [{ productId: product.id, quantity: 1 }] }),
+    ).rejects.toMatchObject({ statusCode: 400, code: "VALIDATION_ERROR" });
+
+    await expect(getProductStockById(getPool(), product.id)).resolves.toBe(10);
+  });
+});
+
+describe("listOrdersByFilter", () => {
+  it("returns only the requested customer's orders with accurate order/payment/email statuses", async () => {
+    const customerA = await seedCustomer(getPool(), { email: "alice@example.test" });
+    const customerB = await seedCustomer(getPool(), { email: "bob@example.test" });
+    const product = await seedProduct(getPool(), { inStock: 10 });
+
+    const orderA = await createOrder({
+      customerEmail: customerA.email,
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+    await simulateOrderPayment(orderA.id, { outcome: "success" });
+    await createOrder({
+      customerEmail: customerB.email,
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+
+    const results = await listOrdersByFilter({ customerEmail: customerA.email });
+
+    expect(results).toHaveLength(1);
+    expect(results[0].id).toBe(orderA.id);
+    expect(results[0].orderStatus).toBe("paid");
+    expect(results[0].paymentStatus).toBe("paid");
+    expect(results[0].emailStatus).toBe("pending");
   });
 });
