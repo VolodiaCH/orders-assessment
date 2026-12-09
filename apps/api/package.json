@@ -8,7 +8,8 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "db:migrate": "tsx src/db/migrate.ts",
-    "db:seed": "tsx src/db/seed.ts"
+    "db:seed": "tsx src/db/seed.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@orders/shared": "workspace:*",
@@ -19,12 +20,16 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.5",
     "@types/pg": "^8.11.10",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.0",
+    "typescript-eslint": "^8.73.0",
     "vitest": "^2.1.8"
   }
 }

@@ -75,13 +75,19 @@ export async function listCustomersWithCoupons(): Promise<Customer[]> {
   }));
 }
 
-export async function findCustomerByEmail(
-  email: string,
-  client: Pool | PoolClient = getPool(),
+/**
+ * Shared by `findCustomerByEmail`/`findCustomerById`: loads one customer row
+ * by an exact-match `whereClause`, then attaches its coupons in a second
+ * query. Returns `null` when no customer matches.
+ */
+async function findCustomerByWhere(
+  whereClause: string,
+  param: string,
+  client: Pool | PoolClient,
 ): Promise<Customer | null> {
   const customerResult = await client.query<CustomerRow>(
-    `SELECT ${CUSTOMER_COLUMNS} FROM customers WHERE lower(email) = lower($1)`,
-    [email],
+    `SELECT ${CUSTOMER_COLUMNS} FROM customers WHERE ${whereClause}`,
+    [param],
   );
 
   const row = customerResult.rows[0];
@@ -100,29 +106,18 @@ export async function findCustomerByEmail(
   };
 }
 
+export async function findCustomerByEmail(
+  email: string,
+  client: Pool | PoolClient = getPool(),
+): Promise<Customer | null> {
+  return findCustomerByWhere("lower(email) = lower($1)", email, client);
+}
+
 export async function findCustomerById(
   id: string,
   client: Pool | PoolClient = getPool(),
 ): Promise<Customer | null> {
-  const customerResult = await client.query<CustomerRow>(
-    `SELECT ${CUSTOMER_COLUMNS} FROM customers WHERE id = $1`,
-    [id],
-  );
-
-  const row = customerResult.rows[0];
-  if (!row) {
-    return null;
-  }
-
-  const couponsResult = await client.query<CouponRow>(
-    `SELECT ${COUPON_COLUMNS} FROM customer_coupons WHERE customer_id = $1`,
-    [row.id],
-  );
-
-  return {
-    ...mapCustomerRow(row),
-    discountCoupons: couponsResult.rows.map(mapCouponRow),
-  };
+  return findCustomerByWhere("id = $1", id, client);
 }
 
 export interface InsertCouponInput {
