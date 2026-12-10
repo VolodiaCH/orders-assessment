@@ -48,6 +48,35 @@ describe("concurrent createOrder", () => {
 
     await expect(getProductStockById(getPool(), product.id)).resolves.toBe(0);
   });
+
+  it("does not deadlock when concurrent multi-item orders lock overlapping products in reversed order", async () => {
+    const customer = await seedCustomer(getPool());
+    const productA = await seedProduct(getPool(), { inStock: 10 });
+    const productB = await seedProduct(getPool(), { inStock: 10 });
+
+    const results = await Promise.allSettled([
+      createOrder({
+        customerEmail: customer.email,
+        items: [
+          { productId: productA.id, quantity: 1 },
+          { productId: productB.id, quantity: 1 },
+        ],
+      }),
+      createOrder({
+        customerEmail: customer.email,
+        items: [
+          { productId: productB.id, quantity: 1 },
+          { productId: productA.id, quantity: 1 },
+        ],
+      }),
+    ]);
+
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    expect(fulfilled).toHaveLength(2);
+
+    await expect(getProductStockById(getPool(), productA.id)).resolves.toBe(8);
+    await expect(getProductStockById(getPool(), productB.id)).resolves.toBe(8);
+  });
 });
 
 describe("concurrent simulateOrderPayment", () => {

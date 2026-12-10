@@ -42,7 +42,9 @@ export async function listProducts(): Promise<Product[]> {
 
 /**
  * Locks the given product rows within an existing transaction so concurrent
- * order creations cannot oversell the same stock.
+ * order creations cannot oversell the same stock. Rows are locked in
+ * ascending id order regardless of the input order, so overlapping
+ * multi-product orders can't deadlock by acquiring locks in reverse order.
  */
 export async function findProductsByIdsForUpdate(
   productIds: readonly string[],
@@ -53,7 +55,7 @@ export async function findProductsByIdsForUpdate(
   }
 
   const { rows } = await client.query<ProductRow>(
-    `SELECT ${PRODUCT_COLUMNS} FROM products WHERE id = ANY($1) FOR UPDATE`,
+    `SELECT ${PRODUCT_COLUMNS} FROM products WHERE id = ANY($1) ORDER BY id FOR UPDATE`,
     [productIds],
   );
   return rows.map(mapProductRow);
