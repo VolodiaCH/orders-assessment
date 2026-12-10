@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCustomer } from "../hooks/use-customer";
 import {
   CART_STORAGE_KEY,
   isCartItems,
@@ -9,9 +10,29 @@ import {
 import { CartContext, type CartItem } from "./cart-context";
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { currentCustomer, isLoadingCustomers } = useCustomer();
   const [items, setItems] = useState<CartItem[]>(() =>
     readStorage<CartItem[]>(CART_STORAGE_KEY, [], isCartItems),
   );
+
+  const trackedCustomerIdRef = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (isLoadingCustomers) {
+      return;
+    }
+
+    const customerId = currentCustomer?.id ?? null;
+    if (trackedCustomerIdRef.current === undefined) {
+      trackedCustomerIdRef.current = customerId;
+      return;
+    }
+
+    if (trackedCustomerIdRef.current !== customerId) {
+      trackedCustomerIdRef.current = customerId;
+      setItems([]);
+    }
+  }, [currentCustomer, isLoadingCustomers]);
 
   useEffect(() => {
     if (items.length > 0) {
